@@ -16,6 +16,7 @@ ReadLoop는 이러한 기록을 누적하여 사용자의 선호·비선호·관
 
 ---
 ## Project Structure
+'''
 ReadLoop/
 ├── frontend/
 ├── backend/
@@ -25,7 +26,7 @@ ReadLoop/
 ├── data/
 ├── docs/
 └── README.md
-
+'''
 ## Core Features
 
 ### 1. 개인 서재

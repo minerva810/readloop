@@ -14,9 +14,9 @@ ReadLoop는 사용자가 읽고 있는 책과 읽은 책을 관리하고,
 ReadLoop는 이러한 기록을 누적하여 사용자의 선호·비선호·관심 주제를 분석하고,
 갱신된 독서 취향을 기반으로 다음 도서를 추천합니다.
 
----
+
 ## Project Structure
-'''
+```
 ReadLoop/
 ├── frontend/
 ├── backend/
@@ -26,7 +26,8 @@ ReadLoop/
 ├── data/
 ├── docs/
 └── README.md
-'''
+```
+---
 ## Core Features
 
 ### 1. 개인 서재
@@ -39,7 +40,6 @@ ReadLoop/
 - 현재 읽은 페이지
 - 독서 진행률
 
----
 
 ### 2. 일일 독서 기록
 
@@ -56,15 +56,15 @@ ReadLoop/
 예:
 
 총 400p 도서 A에서 160p까지 읽은 후 기록 작성
-→ prev_page = 1 (default)
-→ current_page = 160
-→ progress = 40%
+  → prev_page = 1 (default)
+  → current_page = 160
+  → progress = 40%
 
 총 400p 도서 A에서 200p까지 읽은 후 기록 작성
-→ prev_page = 160
-→ current_page = 200
-→ progress = 50%
----
+  → prev_page = 160
+  → current_page = 200
+  → progress = 50%
+
 
 ### 3. AI 독후감 분석
 
@@ -82,7 +82,6 @@ ReadLoop/
 분석 결과는 사용자에게 요약 형태로 제공하며,
 가능한 경우 실제 독후감 원문과 근거를 연결합니다.
 
----
 
 ### 4. 누적 독서 취향 프로필
 

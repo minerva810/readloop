@@ -112,7 +112,8 @@ ReadLoop/
   "disliked_elements": [
     "느린 전개"
   ]
-}'''
+}
+```
 
 
 # 추천기용 샘플 데이터셋

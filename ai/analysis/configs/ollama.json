@@ -1,0 +1,15 @@
+{
+  "llm": {
+    "provider": "ollama",
+    "endpoint": "http://localhost:11434/api/chat",
+    "model": "REPLACE_WITH_LOCAL_MODEL",
+    "temperature": 0,
+    "max_tokens": 4096,
+    "timeout_seconds": 120,
+    "response_format": "prompt"
+  },
+  "prompt_language": "ko",
+  "input_policy": "review_only",
+  "name": "ollama-model-a",
+  "aggregate_profile": true
+}

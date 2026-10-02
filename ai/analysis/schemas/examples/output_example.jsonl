@@ -1,0 +1,28 @@
+//output_example.jsonl
+{
+  "user_id": "U0001",
+  "window_id": "W0001",
+  "review_analyses": [
+    {
+      "review_id": "R0001",
+      "sentiment": "positive",
+      "emotions": [
+        "Interest", "Empathy"
+      ],
+      "aspects": [
+        {
+          "category": "PERSON_CHARACTER",
+          "target": "싱클레어",
+          "sentiment": "positive",
+          "evidence": "싱클레어가 자신의 내면을 찾아가는 과정이 인상 깊었다."
+        }
+      ],
+      "reader_responses": [
+        {
+          "category": "INSIGHT_LEARNING",
+          "evidence": "자신의 내면을 찾아가는 과정이 인상 깊었다."
+        }
+      ]
+    }
+  ]
+}

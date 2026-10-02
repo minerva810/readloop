@@ -1,0 +1,16 @@
+{
+  "llm": {
+    "provider": "chat_completions",
+    "endpoint": "https://YOUR_PROVIDER/v1/chat/completions",
+    "model": "REPLACE_WITH_API_MODEL",
+    "api_key_env": "READLOOP_LLM_API_KEY",
+    "temperature": 0,
+    "max_tokens": 4096,
+    "timeout_seconds": 120,
+    "response_format": "prompt"
+  },
+  "prompt_language": "ko",
+  "input_policy": "review_only",
+  "name": "api-model-a",
+  "aggregate_profile": true
+}

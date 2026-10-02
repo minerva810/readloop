@@ -14,15 +14,15 @@ ai/
 │   ├── models/
 │   ├── prompt/
 │   ├── schema/
-│   ├── evaluation/
+│   ├── scripts/
+│   │   ├── 01_analysis.py    # 독후감 분석
+│   │   ├── 02_aggregate.py   # 취향 프로필 집계
+│   │   ├── 03_metrics.py     # 평가 지표 계산
+│   │   ├── 04_evaluate.py    # 모델별 비교 보고서
+│   │   └── __init__.py       # 번호 파일의 import 연결
 │   └── README.md
 │
 ├── recommendation/    \\사용자 취향 기반 도서 추천
-│   ├── embedding/     \\ 벡터화
-│   ├── retrieval/     \\ 임베딩으로 top-k 찾기
-│   ├── reranking/     \\ LLM 평가 in:k, out: top-3 
-│   ├── evaluation/
-│   └── README.md
 │
 └── AI_README.md
 ```

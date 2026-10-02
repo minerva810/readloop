@@ -113,3 +113,32 @@ ReadLoop/
     "느린 전개"
   ]
 }
+```
+
+### 5. Overall Pipeline
+
+```text
+독후감 작성
+      ↓
+Reflection Analysis
+      ↓
+개별 독후감 분석 결과 저장
+      ↓
+신규 독후감 누적
+      ↓
+누적 독후감 통합 분석
+      ↓
+User Preference Profile 갱신
+      ↓
+User Preference Embedding
+      ↓
+Book Embedding Retrieval
+      ↓
+Top-K Candidate Books
+      ↓
+LLM Re-ranking
+      ↓
+Final Recommendation
+      ↓
+추천 이유 생성
+```

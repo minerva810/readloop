@@ -106,9 +106,21 @@ python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/c
 Python 3.10 이상에서 저장소 루트를 기준으로 실행합니다. 로컬 Python에는 Pydantic만 필요합니다.
 Ollama 서버와 모델 설치는 별도로 준비합니다.
 
+### Conda 환경 (Windows PowerShell)
+
+저장소 루트에서 다음 명령을 실행합니다. 환경 이름은 `readloop`입니다.
+
 ```powershell
-Set-Location C:\Users\kaebi\lab\readloop
+cd ~/readloop
+conda create -n readloop python=3.11 -y
+conda activate readloop
 python -m pip install -r ai/analysis/requirements.txt
+python -m unittest discover -s ai/analysis/tests -v
+```
+
+이후 새 PowerShell 창에서는 먼저 `conda activate readloop`를 실행한 다음 분석 명령을 실행하세요.
+
+```powershell
 python -m unittest discover -s ai/analysis/tests -v
 python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/configs/api.json --input ai/analysis/data/samples/llm_windows.jsonl --validate-only
 ```
@@ -142,17 +154,17 @@ python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/c
 
 ## 실행
 
-설정 템플릿의 모델명·주소를 교체한 다음 실행합니다. 아래 API 설정은 `READLOOP_LLM_API_KEY` 환경변수를 사용합니다.
+모델마다 실행 명령을 따로 실행하고, 결과 파일도 서로 다른 경로에 저장할 수 있습니다. 모델 설정의 입력 조건을 동일하게 유지하고, 반드시 같은 입력 파일을 사용하세요.
 
 ```powershell
-# 단일 모델
-python -m ai.analysis.run --config ai/analysis/configs/ollama.json --input ai/analysis/data/samples/llm_windows.jsonl --output ai/analysis/runs/local-001.jsonl
+# Qwen 단독 실행
+python -m ai.analysis.run --config ai/analysis/configs/qwen3-8b.json --input ai/analysis/data/samples/llm_windows.jsonl --output ai/analysis/runs/qwen3-8b-001.jsonl
 
-# 여러 모델 순차 실행. 유료 API 설정을 포함하면 실제 API 요청이 발생합니다.
-python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/configs/api.json --input ai/analysis/data/samples/llm_windows.jsonl --output-dir ai/analysis/runs/comparison-001
+# Llama 단독 실행
+python -m ai.analysis.run --config ai/analysis/configs/llama3.1-8b.json --input ai/analysis/data/samples/llm_windows.jsonl --output ai/analysis/runs/llama3.1-8b-001.jsonl
 ```
 
-모델 간 자원 경쟁을 줄이기 위해 순차 실행합니다. 기존 결과 파일은 덮어쓰지 않습니다.
+각 실행은 별도로 시작·종료되며 결과 파일을 덮어쓰지 않습니다. 동일한 샘플을 사용한 구조·호출 확인에는 위 명령을 쓸 수 있지만, 합성 샘플은 모델 품질의 정답 비교 자료가 아닙니다.
 오류가 발생한 모델·기록도 결과에 남기고 다음 기록·모델을 실행합니다. 오류가 하나라도 있으면 종료 코드는 1입니다.
 입력·설정 검증 오류와 파일 저장 오류는 실행을 중단합니다. 자동 재시도나 JSON 응답 보정은 하지 않습니다.
 
@@ -173,7 +185,7 @@ python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/c
 추론 결과의 review_id와 맞춰 정답을 작성합니다. 이 경우 사용자·window ID와 취향 프로필은 필요하지 않습니다.
 
 ```powershell
-python -m ai.analysis.scripts.04_evaluate --gold path/to/gold.jsonl --predictions ai/analysis/runs/comparison-001/ollama-model-a.jsonl ai/analysis/runs/comparison-001/api-model-a.jsonl --output ai/analysis/runs/comparison-001/report.json
+python -m ai.analysis.scripts.04_evaluate --gold path/to/gold.jsonl --predictions ai/analysis/runs/qwen3-8b-001.jsonl ai/analysis/runs/llama3.1-8b-001.jsonl --output ai/analysis/runs/model-comparison-001.json
 ```
 
 보고서에는 모델별 전체 성공 표본 점수와 **모든 모델이 공통으로 성공한 독후감의 점수**가 함께 나옵니다.

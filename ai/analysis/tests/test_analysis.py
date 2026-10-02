@@ -14,7 +14,7 @@ from ai.analysis.config import ExperimentConfig, LLMConfig
 from ai.analysis.scripts import compare, evaluate, evaluation_main
 from ai.analysis.io import load_windows, load_reviews
 from ai.analysis.scripts import AnalysisPipeline
-from ai.analysis.run import main, metadata
+from ai.analysis.run import format_elapsed, main, metadata
 from ai.analysis.schemas.input_schema import AnalysisInput
 from ai.analysis.schemas.output_schema import PreferenceProfile, ReviewResult
 
@@ -138,6 +138,13 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(row["profile_status"], "skipped")
         self.assertEqual(row["status"], "ok")
 
+    def test_progress_callback_reports_reviews_and_profile(self):
+        progress = []
+        source = window()
+        AnalysisPipeline(FakeClient(), progress_callback=progress.append).analyze(source)
+        self.assertEqual(progress, [f"review {review.review_id}" for review in source.reviews]
+                         + [f"profile {source.window_id}: ok"])
+
     def test_evidence_validation_updates_call_status(self):
         for field, item in (("aspects", {"category": "STYLE_EXPRESSION", "target": "style", "sentiment": "positive", "evidence": "invented"}),
                             ("reader_responses", {"category": "INSIGHT_LEARNING", "evidence": "invented"})):
@@ -245,6 +252,10 @@ class ComparisonTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
+    def test_format_elapsed(self):
+        self.assertEqual(format_elapsed(0), "00h 00m 00s")
+        self.assertEqual(format_elapsed(3661.9), "01h 01m 01s")
+
     def test_run_files_to_comparison_report(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -253,8 +264,11 @@ class RunnerTests(unittest.TestCase):
                 path = root / f"{name}.json"
                 path.write_text(config(name).model_dump_json(), encoding="utf-8")
                 configs.append(str(path))
-            with patch("ai.analysis.run.JSONClient", FakeClient), redirect_stdout(io.StringIO()):
+            console_output = io.StringIO()
+            with patch("ai.analysis.run.JSONClient", FakeClient), redirect_stdout(console_output):
                 self.assertEqual(main(["--input", str(INPUT), "--config", *configs, "--output-dir", str(root / "runs")]), 0)
+            self.assertIn("model-a 총 소요 시간:", console_output.getvalue())
+            self.assertIn("model-b 총 소요 시간:", console_output.getvalue())
             paths = [root / f"runs/{name}.jsonl" for name in ("model-a", "model-b")]
             labels = root / "gold.jsonl"
             labels.write_text(json.dumps(gold(json.loads(paths[0].read_text()))), encoding="utf-8")

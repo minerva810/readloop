@@ -9,10 +9,11 @@ def error_detail(exc):
 
 
 class AnalysisPipeline:
-    def __init__(self, client, language="ko", aggregate_profile=True):
+    def __init__(self, client, language="ko", aggregate_profile=True, progress_callback=None):
         self.client = client
         self.language = language
         self.aggregate_profile = aggregate_profile
+        self.progress_callback = progress_callback
         self.analyzer = LLMAnalyzer(client, language)
 
     def analyze_review(self, source):
@@ -28,6 +29,8 @@ class AnalysisPipeline:
         for trace in self.client.traces[trace_start:]:
             trace.update(stage="review", review_id=source.review_id)
         record["latency_seconds"] = perf_counter() - started
+        if self.progress_callback is not None:
+            self.progress_callback(f"review {source.review_id}")
         return record
 
     def analyze_single(self, source):
@@ -50,4 +53,6 @@ class AnalysisPipeline:
                 result.update(status="error", profile_status="error", profile_error=error_detail(exc))
             for trace in self.client.traces[trace_start:]:
                 trace["stage"] = "profile"
+        if self.aggregate_profile and self.progress_callback is not None:
+            self.progress_callback(f"profile {window.window_id}: {result['profile_status']}")
         return result

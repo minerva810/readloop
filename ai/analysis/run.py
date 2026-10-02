@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import platform
+import sys
 from datetime import datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
@@ -16,6 +17,13 @@ from .scripts import AnalysisPipeline, error_detail
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def format_elapsed(seconds):
+    total_seconds = int(seconds)
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return f"{hours:02d}h {minutes:02d}m {seconds:02d}s"
 
 
 def metadata(config, input_path):
@@ -34,14 +42,34 @@ def metadata(config, input_path):
 
 def run_experiment(config, windows, input_path, output_path, input_format="windows"):
     # Standalone rows have no user/window identity and never generate a profile.
+    experiment_started = perf_counter()
     info = metadata(config, input_path)
     info["input_format"] = input_format
     failures = 0
+    review_steps = sum(len(window.reviews) for window in windows) if input_format == "windows" else len(windows)
+    profile_steps = len(windows) if input_format == "windows" and config.aggregate_profile else 0
+    total_steps = review_steps + profile_steps
+    completed_steps = 0
+    previous_progress_width = 0
+
+    def report_progress(stage):
+        nonlocal completed_steps, previous_progress_width
+        completed_steps += 1
+        percentage = completed_steps / total_steps * 100
+        bar_width = 24
+        filled = completed_steps * bar_width // total_steps
+        bar = "#" * filled + "-" * (bar_width - filled)
+        message = f"\r{config.name} [{bar}] {percentage:5.1f}% ({completed_steps}/{total_steps}) {stage}"
+        sys.stdout.write(message.ljust(max(previous_progress_width, len(message))))
+        sys.stdout.flush()
+        previous_progress_width = len(message)
+
     with output_path.open("x", encoding="utf-8") as stream:
         client, setup_error = None, None
         try:
             client = JSONClient(config.llm)
-            pipeline = AnalysisPipeline(client, config.prompt_language, config.aggregate_profile)
+            pipeline = AnalysisPipeline(client, config.prompt_language, config.aggregate_profile,
+                                        progress_callback=report_progress)
         except Exception as exc:
             setup_error = error_detail(exc)
         for window in windows:
@@ -56,6 +84,10 @@ def run_experiment(config, windows, input_path, output_path, input_format="windo
                 record.update(status="error", setup_error=setup_error, profile_status="skipped",
                               review_results=[{"review_id": r.review_id, "status": "error", "error": setup_error}
                                               for r in sources])
+                for source in sources:
+                    report_progress(f"review {source.review_id}: setup error")
+                if input_format == "windows" and config.aggregate_profile:
+                    report_progress(f"profile {window.window_id}: skipped")
             else:
                 record.update(pipeline.analyze(window) if input_format == "windows" else pipeline.analyze_single(window))
             failures += record["status"] == "error"
@@ -63,7 +95,8 @@ def run_experiment(config, windows, input_path, output_path, input_format="windo
                           llm_calls=client.traces if client is not None else [])
             stream.write(json.dumps(record, ensure_ascii=False) + "\n")
             stream.flush()
-            print(f"{config.name} {identity}: {record['status']}")
+            print(f"\n{config.name} {identity}: {record['status']}", flush=True)
+            print(f"{config.name} 총 소요 시간: {format_elapsed(perf_counter() - experiment_started)}", flush=True)
     return failures
 
 

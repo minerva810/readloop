@@ -104,6 +104,8 @@ python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/c
 Python 3.10 이상에서 저장소 루트를 기준으로 실행합니다. 로컬 Python에는 Pydantic만 필요합니다.
 Ollama 서버와 모델 설치는 별도로 준비합니다.
 
+Ollama는 [공식 다운로드 페이지](https://ollama.com/download)에서 운영체제에 맞게 설치한 뒤 실행합니다. 서버가 실행 중이 아니라면 별도 터미널에서 `ollama serve`를 실행합니다. 이후 `ollama pull <모델명>`으로 평가할 Llama 또는 Qwen 모델을 다운로드하고, 같은 모델명을 추론 코드의 `--model`에 지정하세요. `<모델명>`은 실제 사용할 모델 태그로 바꿉니다. 자세한 설치·실행 방법은 [공식 빠른 시작 안내](https://docs.ollama.com/quickstart)를 참고하세요.
+
 ```powershell
 Set-Location C:\Users\kaebi\lab\readloop
 python -m pip install -r ai/analysis/requirements.txt

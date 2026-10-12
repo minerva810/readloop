@@ -18,6 +18,16 @@ class FakeClient:
         self.calls.append(payload)
         self.traces.append({"status": "ok"})
         fields = schema.model_fields
+        if "review_analyses" in fields:
+            analysis = dict(sentiment="positive", emotions=["Interest"], aspects=[],
+                            reader_responses=[], preferred_elements=[], disliked_elements=[],
+                            preferred_themes=[], summary="Window review summary")
+            return schema(review_analyses=[{"review_id": review["review_id"], "analysis": analysis}
+                                          for review in payload["reviews"]],
+                          batch_summary={"preferred_aspects": [], "disliked_aspects": [],
+                                         "preferred_topics": [], "preferred_emotions": [],
+                                         "summary": "Window preferences"},
+                          profile={"summary": "Updated reader profile"})
         if "sentiment" in fields:
             return schema(sentiment="positive", emotions=["Interest"], aspects=[],
                           reader_responses=[], preferred_elements=[], disliked_elements=[],
@@ -64,7 +74,8 @@ class APITests(unittest.TestCase):
             body = response.json()
             self.assertEqual(len(body["review_analyses"]), 7)
             self.assertEqual(body["profile"]["user_id"], "u1")
-            self.assertEqual(len(self.clients[-1].calls), 9)
+            self.assertEqual(len(self.clients[-1].calls), 1)
+            self.assertEqual(self.clients[-1].calls[0]["reviews"], self.batch["reviews"])
             self.assertEqual(self.clients[-1].calls[-1]["existing_profile"], existing["summary"] if existing else None)
 
     def test_validation_before_inference(self):
@@ -79,6 +90,51 @@ class APITests(unittest.TestCase):
         for changes in ({"review": " "}, {"rating": 6}, {"unexpected": True}, {"review": "x" * 12001}):
             self.assertEqual(self.http.post("/v1/reviews/analyze", json={**self.review, **changes}).status_code, 422)
         self.assertTrue(all(not client.calls for client in self.clients))
+
+    def test_window_output_ids_and_evidence_are_validated_without_retry(self):
+        for problem in ("order", "duplicate", "evidence"):
+            clients = []
+
+            class InvalidWindowClient(FakeClient):
+                def generate(self, *args):
+                    result = super().generate(*args)
+                    if problem == "order":
+                        result.review_analyses.reverse()
+                    elif problem == "duplicate":
+                        result.review_analyses[1].review_id = result.review_analyses[0].review_id
+                    else:
+                        from ai.analysis.schemas.output_schema import ElementPreference
+                        result.review_analyses[0].analysis.preferred_elements = [
+                            ElementPreference(element="style", evidence="absent from this review")]
+                    return result
+
+            def factory(config):
+                client = InvalidWindowClient(config)
+                clients.append(client)
+                return client
+
+            http = TestClient(create_app(client_factory=factory))
+            response = http.post("/v1/profiles/generate", json=self.batch)
+            self.assertEqual(response.status_code, 502, response.text)
+            self.assertEqual(len(clients[0].calls), 1)
+
+    def test_failed_window_schema_is_not_retried(self):
+        clients = []
+
+        class IncompleteClient(FakeClient):
+            def generate(self, system, payload, schema):
+                self.calls.append(payload)
+                return schema.model_validate({"review_analyses": []})
+
+        def factory(config):
+            client = IncompleteClient(config)
+            clients.append(client)
+            return client
+
+        http = TestClient(create_app(client_factory=factory))
+        response = http.post("/v1/profiles/generate", json=self.batch)
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(len(clients[0].calls), 1)
 
     def test_model_errors_and_no_partial_response(self):
         for error, status in ((TimeoutError("private"), 504),

@@ -3,9 +3,21 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from ai.analysis.schemas.common import StrictModel
-from ai.analysis.schemas.output_schema import NaturalLanguageProfile, get_batch_schemas
+from ai.analysis.schemas.output_schema import (NaturalLanguageProfile, ProfileSummary,
+                                             get_batch_schemas, get_generation_schema)
 
 schemas = get_batch_schemas(2)
+
+
+class WindowReviewAnalysis(StrictModel):
+    review_id: str = Field(min_length=1)
+    analysis: get_generation_schema(2, True)
+
+
+class WindowInference(StrictModel):
+    review_analyses: list[WindowReviewAnalysis] = Field(min_length=7, max_length=7)
+    batch_summary: schemas.BatchSummary
+    profile: ProfileSummary
 
 
 class Review(StrictModel):

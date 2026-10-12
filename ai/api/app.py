@@ -7,14 +7,12 @@ from urllib.error import URLError
 
 from fastapi import Depends, FastAPI, HTTPException
 
-from ai.analysis.analyzer import LLMAnalyzer
+from ai.analysis.analyzer import LLMAnalyzer, PROMPTS
 from ai.analysis.clients.json_client import JSONClient
 from ai.analysis.config import ExperimentConfig
-from ai.analysis.profile_summary import update_profile
-from ai.analysis.schemas.output_schema import ProfileUpdateInput
-from ai.analysis.scripts import aggregate
+from ai.analysis.schemas.output_schema import NaturalLanguageProfile
 from .schemas import (AnalyzeRequest, AnalyzeResponse, AnalyzedReview, ModelInfo,
-                      ProfileRequest, ProfileResponse, schemas)
+                      ProfileRequest, ProfileResponse, WindowInference)
 
 logger = logging.getLogger(__name__)
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "analysis/configs/qwen3-8b.json"
@@ -37,17 +35,32 @@ class AnalysisService:
                               analysis=self.analyzer.analyze(review.review, review.rating))
 
     def profile(self, request):
-        results = [self.analyze(review) for review in request.reviews]
-        analyses = [schemas.ReviewAnalysis(review_id=row.review_id,
-                                          **row.analysis.model_dump()) for row in results]
-        summary = aggregate(request, analyses, self.client, self.config.prompt_language,
-                            schema=schemas.BatchSummary, prompt_name="batch",
-                            max_retries=self.config.max_retries)
-        profile = update_profile(ProfileUpdateInput(user_id=request.user_id,
-                                 existing_profile=request.existing_profile, batch_summary=summary),
-                                 self.client, self.config.prompt_language, self.config.max_retries)
+        language = self.config.prompt_language
+        system = self.analyzer.system + "\n\n" + (
+            "Analyze the complete window of seven reviews together in ONE response. "
+            "The review-level instructions above apply separately to each review. "
+            "Return review_analyses in input order, each with its exact review_id and analysis. "
+            "Copy evidence only from that review, never from another review in the window. "
+            "Also return batch_summary using all seven reviews and profile using that summary "
+            "and existing_profile. These are fields of the same response, not separate responses.\n"
+            "Rules for batch_summary:\n"
+        ) + (PROMPTS / f"batch_{language}.txt").read_text(encoding="utf-8")
+        system += "\nRules for profile:\n" + (PROMPTS / f"profile_{language}.txt").read_text(encoding="utf-8")
+        system += "\nThe final output MUST match the complete window JSON Schema."
+        payload = {"reviews": [review.model_dump(mode="json") for review in request.reviews],
+                   "existing_profile": request.existing_profile.summary if request.existing_profile else None}
+        # One window = exactly one model call. Invalid output fails without regeneration.
+        result = self.client.generate(system, payload, WindowInference)
+        if [row.review_id for row in result.review_analyses] != [row.review_id for row in request.reviews]:
+            raise ValueError("Window output review IDs must match input order exactly")
+        results = []
+        for source, row in zip(request.reviews, result.review_analyses):
+            LLMAnalyzer.validate_result(row.analysis, source.review)
+            results.append(AnalyzedReview(review_id=source.review_id, book_id=source.book_id,
+                                          analysis=row.analysis))
+        profile = NaturalLanguageProfile(user_id=request.user_id, summary=result.profile.summary)
         return ProfileResponse(user_id=request.user_id, review_analyses=results,
-                               batch_summary=summary, profile=profile, metadata=self.metadata)
+                               batch_summary=result.batch_summary, profile=profile, metadata=self.metadata)
 
 
 def create_app(config=None, client_factory=JSONClient):

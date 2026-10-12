@@ -27,7 +27,7 @@ def window():
 
 
 def config(name="test", provider="ollama"):
-    return ExperimentConfig(name=name, llm=LLMConfig(provider=provider, endpoint="http://localhost/test", model=name))
+    return ExperimentConfig(version=1, name=name, llm=LLMConfig(provider=provider, endpoint="http://localhost/test", model=name))
 
 
 class FakeClient:
@@ -41,7 +41,7 @@ class FakeClient:
         self.traces.append({"status": "ok", "usage": {"prompt_tokens": 10, "completion_tokens": 5}})
         if schema is PreferenceProfile:
             return schema(preferred_aspects=[], disliked_aspects=[], preferred_topics=[], preferred_emotions=[], summary="Limited evidence.")
-        return schema(sentiment="positive", emotions=["Sadness"], aspects=[], reader_responses=[])
+        return schema(sentiment="positive", emotions=["Sadness"], aspects=[], reader_responses=[], preferred_elements=[], disliked_elements=[], preferred_themes=[])
 
 
 def record(client=None):
@@ -226,7 +226,7 @@ class ComparisonTests(unittest.TestCase):
 
     def test_review_id_alignment_and_reader_response_metric(self):
         row = record()
-        labels = gold(row)
+        labels = copy.deepcopy(gold(row))
         row["review_results"] = copy.deepcopy(row["review_results"])
         row["review_results"][0]["analysis"]["sentiment"] = "negative"
         row["review_results"][0]["analysis"]["reader_responses"] = [{"category": "INSIGHT_LEARNING", "evidence": "example"}]
@@ -237,7 +237,7 @@ class ComparisonTests(unittest.TestCase):
 
     def test_unknown_and_missing_ids_rejected(self):
         row = record()
-        labels = gold(row)
+        labels = copy.deepcopy(gold(row))
         row["review_results"].pop()
         with self.assertRaises(ValueError): evaluate([labels], [row])
         with self.assertRaises(ValueError): evaluate([labels], [])
@@ -365,3 +365,436 @@ class SampleReviewTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TaxonomyVersionTests(unittest.TestCase):
+    def test_version_specific_schema_and_prompt(self):
+        from ai.analysis.schemas.output_schema import get_schemas
+        for version, accepted, rejected in ((1, "STYLE_EXPRESSION", "AUTHOR_STYLE"), (2, "AUTHOR_STYLE", "STYLE_EXPRESSION")):
+            schema = get_schemas(version).ReviewResult
+            data = dict(sentiment="positive", emotions=[], aspects=[dict(category=accepted, target="style", sentiment="positive", evidence="style")], reader_responses=[])
+            schema.model_validate(data)
+            data["aspects"][0]["category"] = rejected
+            with self.assertRaises(ValidationError):
+                schema.model_validate(data)
+            for language in ("ko", "en"):
+                analyzer = LLMAnalyzer(FakeClient(), language, version)
+                self.assertIn("- " + accepted, analyzer.system)
+                self.assertFalse(any(line == "- " + rejected or line.startswith("- " + rejected + " :") for line in analyzer.system.splitlines()))
+                body = JSONClient(config().llm).build_body(analyzer.system, {"review": "style"}, schema)
+                self.assertIn(accepted, body["messages"][0]["content"])
+
+    def test_v2_pipeline_profile_and_evaluation(self):
+        from ai.analysis.schemas.output_schema import get_schemas
+        schemas = get_schemas(2)
+        class V2Client(FakeClient):
+            def generate(self, system, payload, schema):
+                if schema is schemas.PreferenceProfile:
+                    return schema(preferred_aspects=[], disliked_aspects=[], preferred_topics=[], preferred_emotions=[], summary="Limited evidence.")
+                text = payload["review"]
+                return schema(sentiment="positive", emotions=[], aspects=[dict(category="AUTHOR_STYLE", target="style", sentiment="positive", evidence=text)], reader_responses=[], preferred_elements=[], disliked_elements=[], preferred_themes=[])
+        cfg = config().model_copy(update={"version": 2})
+        row = {"user_id": window().user_id, "window_id": window().window_id,
+               "metadata": metadata(cfg, INPUT), "latency_seconds": 1.0,
+               **AnalysisPipeline(V2Client(), version=2).analyze(window())}
+        self.assertEqual(row["profile_status"], "ok")
+        self.assertEqual(compare([gold(row)], {"v2": [row]})["runs"]["v2"]["paired_review_metrics"]["aspect_target"]["f1"], 1.0)
+        old = record()
+        with self.assertRaisesRegex(ValueError, "different taxonomy"):
+            compare([gold(row)], {"v2": [row], "v1": [old]})
+        with self.assertRaises(ValidationError):
+            ExperimentConfig.model_validate({**cfg.model_dump(), "version": 3})
+
+
+class RatingInputTests(unittest.TestCase):
+    def test_rating_payload_both_providers(self):
+        for provider in ("ollama", "chat_completions"):
+            client = FakeClient(config(provider=provider).llm)
+            pipeline = AnalysisPipeline(client, version=2, input_policy="review_rating", aggregate_profile=False)
+            pipeline.analyze(window())
+            for source, (_, payload, schema) in zip(window().reviews, client.calls):
+                self.assertEqual(payload, {"review": source.review, "rating": source.rating})
+                self.assertIn("COGNITIVE_RESPONSE", schema.model_json_schema()["$defs"]["ReaderResponse"]["enum"])
+                self.assertNotIn("INSIGHT_LEARNING", schema.model_json_schema()["$defs"]["ReaderResponse"]["enum"])
+
+    def test_optional_dataset_rating_and_range(self):
+        from ai.analysis.schemas.input_schema import DatasetReview
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "reviews.jsonl"
+            path.write_text(json.dumps({"text": "great", "rating": 4.5}) + "\n" + json.dumps({"text": "plain"}), encoding="utf-8")
+            items = load_reviews(path)
+            client = FakeClient()
+            pipeline = AnalysisPipeline(client, version=2, input_policy="review_rating", aggregate_profile=False)
+            for item in items:
+                pipeline.analyze_single(item)
+            self.assertEqual(client.calls[0][1], {"review": "great", "rating": 4.5})
+            self.assertEqual(client.calls[1][1], {"review": "plain"})
+        for value in (0, 5.1):
+            with self.assertRaises(ValidationError):
+                DatasetReview(review_id="r", review="text", rating=value)
+
+    def test_cognitive_response_validation_and_metric(self):
+        from ai.analysis.schemas.output_schema import get_schemas
+        from ai.analysis.scripts import score_reviews
+        schemas = get_schemas(2)
+        result = schemas.ReviewResult(sentiment="neutral", emotions=[], aspects=[], reader_responses=[dict(category="COGNITIVE_RESPONSE", evidence="thought")])
+        metric = score_reviews([result], [result], version=2)
+        self.assertEqual(metric["reader_response"]["per_label"]["COGNITIVE_RESPONSE"]["f1"], 1.0)
+        data = result.model_dump(mode="json")
+        data["reader_responses"][0]["category"] = "INSIGHT_LEARNING"
+        with self.assertRaises(ValidationError):
+            schemas.ReviewResult.model_validate(data)
+
+
+class BatchFlowTests(unittest.TestCase):
+    class BatchClient(FakeClient):
+        def generate(self, system, payload, schema):
+            self.calls.append((system, payload, schema))
+            self.traces.append({"status": "ok", "usage": {"prompt_tokens": 10, "completion_tokens": 5}})
+            if schema.__name__ == "BatchSummary":
+                return schema(preferred_aspects=[], disliked_aspects=[], preferred_topics=[], preferred_emotions=[], summary="This batch shows interest in identity.")
+            if schema.__name__ == "ProfileSummary":
+                return schema(summary="Updated preferences, preserving previous patterns.")
+            return schema(sentiment="positive", emotions=[], aspects=[], reader_responses=[], summary="The reader found the review subject interesting.", preferred_elements=[], disliked_elements=[], preferred_themes=[])
+
+    def test_batch_reviews_summaries_and_classification_evaluation(self):
+        client = self.BatchClient()
+        cfg = config().model_copy(update={"version": 2, "batch_analysis": True, "aggregate_profile": False})
+        row = {"user_id": window().user_id, "window_id": window().window_id,
+               "metadata": metadata(cfg, INPUT), "latency_seconds": 1.0,
+               **AnalysisPipeline(client, version=2, batch_analysis=True).analyze(window())}
+        self.assertEqual(row["batch_status"], "ok")
+        self.assertEqual(row["profile_status"], "skipped")
+        self.assertEqual(len(client.calls), 8)
+        self.assertEqual(client.traces[-1]["stage"], "batch")
+        self.assertTrue(all(r["analysis"]["summary"] for r in row["review_results"]))
+        labels = copy.deepcopy(gold(row))
+        for r in labels["review_analyses"]:
+            r.pop("summary")
+        self.assertEqual(compare([labels], {"batch": [row]})["runs"]["batch"]["successful_reviews"], 7)
+
+    def test_failed_review_skips_batch(self):
+        class BrokenReview(self.BatchClient):
+            def generate(self, system, payload, schema):
+                if payload.get("review") == window().reviews[0].review:
+                    raise ValueError("review failure")
+                return super().generate(system, payload, schema)
+        row = AnalysisPipeline(BrokenReview(), version=2, batch_analysis=True).analyze(window())
+        self.assertEqual(row["batch_status"], "skipped")
+        self.assertEqual(sum(r["status"] == "ok" for r in row["review_results"]), 6)
+        self.assertNotIn("batch_summary", row)
+
+    def test_failed_batch_preserves_reviews(self):
+        class BrokenBatch(self.BatchClient):
+            def generate(self, system, payload, schema):
+                if schema.__name__ == "BatchSummary":
+                    raise ValueError("batch failure")
+                return super().generate(system, payload, schema)
+        row = AnalysisPipeline(BrokenBatch(), version=2, batch_analysis=True).analyze(window())
+        self.assertEqual(row["batch_status"], "error")
+        self.assertEqual(sum(r["status"] == "ok" for r in row["review_results"]), 7)
+
+    def test_profile_update_and_user_isolation(self):
+        from ai.analysis.profile_summary import update_profile
+        batch = AnalysisPipeline(self.BatchClient(), version=2, batch_analysis=True).analyze(window())["batch_summary"]
+        source = dict(user_id="U0001", existing_profile=dict(user_id="U0001", summary="Previous preference."), batch_summary=batch)
+        client = self.BatchClient()
+        profile = update_profile(source, client)
+        self.assertEqual(profile.user_id, "U0001")
+        self.assertEqual(len(client.calls), 1)
+        self.assertEqual(client.calls[0][1]["existing_profile"], "Previous preference.")
+        self.assertEqual(set(client.calls[0][1]), {"existing_profile", "batch_summary"})
+        source["existing_profile"]["user_id"] = "OTHER"
+        with self.assertRaises(ValidationError):
+            update_profile(source, client)
+        self.assertEqual(len(client.calls), 1)
+        source["existing_profile"] = None
+        update_profile(source, client)
+        self.assertIsNone(client.calls[-1][1]["existing_profile"])
+
+    def test_batch_runner_and_profile_cli(self):
+        from ai.analysis.profile_summary import main as profile_main
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cfg = root / "config.json"
+            cfg.write_text(config().model_copy(update={"version": 2, "batch_analysis": True, "aggregate_profile": False}).model_dump_json(), encoding="utf-8")
+            out = root / "batch.jsonl"
+            with patch("ai.analysis.run.JSONClient", self.BatchClient), redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["--config", str(cfg), "--input", str(INPUT), "--output", str(out)]), 0)
+            row = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(len(row["llm_calls"]), 8)
+            request = root / "profile_input.json"
+            request.write_text(json.dumps(dict(user_id=row["user_id"], existing_profile=None, batch_summary=row["batch_summary"])), encoding="utf-8")
+            output = root / "profile.json"
+            with patch("ai.analysis.profile_summary.JSONClient", self.BatchClient):
+                self.assertEqual(profile_main(["--config", str(cfg), "--input", str(request), "--output", str(output)]), 0)
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["profile"]["user_id"], row["user_id"])
+
+
+class ReviewPreferenceTests(unittest.TestCase):
+    def test_generation_requires_preferences_but_old_records_load(self):
+        from ai.analysis.schemas.output_schema import get_schemas, get_generation_schema
+        data = dict(sentiment="neutral", emotions=[], aspects=[], reader_responses=[])
+        for version in (1, 2):
+            self.assertEqual(get_schemas(version).ReviewResult.model_validate(data).preferred_elements, [])
+            with self.assertRaises(ValidationError):
+                get_generation_schema(version).model_validate(data)
+            generated = get_generation_schema(version).model_validate({**data, "preferred_elements": [], "disliked_elements": [], "preferred_themes": []})
+            self.assertEqual(generated.preferred_themes, [])
+
+    def test_all_preference_evidence_is_checked(self):
+        for field, key in (("preferred_elements", "element"), ("disliked_elements", "element"), ("preferred_themes", "theme")):
+            class PreferenceClient(FakeClient):
+                def generate(self, system, payload, schema):
+                    data = super().generate(system, payload, schema).model_dump()
+                    data[field] = [{key: "specific preference", "evidence": "invented"}]
+                    return schema.model_validate(data)
+            client = PreferenceClient()
+            with self.assertRaisesRegex(ValueError, "substring"):
+                LLMAnalyzer(client, version=2).analyze("original review")
+            self.assertEqual(client.traces[-1]["status"], "error")
+
+    def test_preferences_survive_batch_and_evaluation(self):
+        class PreferenceClient(BatchFlowTests.BatchClient):
+            def generate(self, system, payload, schema):
+                result = super().generate(system, payload, schema)
+                if "review" in payload:
+                    data = result.model_dump()
+                    data["preferred_elements"] = [{"element": "character portrayal", "evidence": payload["review"]}]
+                    data["preferred_themes"] = [{"theme": "identity", "evidence": payload["review"]}]
+                    return schema.model_validate(data)
+                return result
+        client = PreferenceClient()
+        cfg = config().model_copy(update={"version": 2, "batch_analysis": True})
+        row = {"user_id": window().user_id, "window_id": window().window_id,
+               "metadata": metadata(cfg, INPUT), "latency_seconds": 1.0,
+               **AnalysisPipeline(client, version=2, batch_analysis=True).analyze(window())}
+        self.assertEqual(row["status"], "ok")
+        self.assertEqual(client.calls[-1][1]["reviews"][0]["analysis"]["preferred_themes"][0]["theme"], "identity")
+        self.assertEqual(row["output"]["review_analyses"][0]["preferred_elements"][0]["element"], "character portrayal")
+        labels = copy.deepcopy(gold(row))
+        for review in labels["review_analyses"]:
+            for field in ("preferred_elements", "disliked_elements", "preferred_themes"):
+                review.pop(field)
+        self.assertEqual(compare([labels], {"preferences": [row]})["runs"]["preferences"]["successful_reviews"], 7)
+
+    def test_preference_items_reject_empty_and_unknown_fields(self):
+        from ai.analysis.schemas.output_schema import ElementPreference, ThemePreference
+        for schema, key in ((ElementPreference, "element"), (ThemePreference, "theme")):
+            for data in ({key: "", "evidence": "quote"}, {key: "target", "evidence": ""},
+                         {key: "target", "evidence": "quote", "invented": True}):
+                with self.assertRaises(ValidationError):
+                    schema.model_validate(data)
+
+
+class RetryResumeTests(unittest.TestCase):
+    def test_evidence_retry_feedback_and_attempt_history(self):
+        class CorrectOnRetry(FakeClient):
+            def generate(self, system, payload, schema):
+                result = super().generate(system, payload, schema)
+                data = result.model_dump()
+                evidence = "human memory" if len(self.calls) == 1 else payload["review"]
+                data["aspects"] = [dict(category="TOPIC_IDEA", target="memory", sentiment="neutral", evidence=evidence)]
+                return schema.model_validate(data)
+        client = CorrectOnRetry()
+        result = LLMAnalyzer(client, version=2, max_retries=1).analyze("original review")
+        self.assertEqual(result.aspects[0].evidence, "original review")
+        self.assertIn("aspects.0.evidence", client.calls[1][0])
+        self.assertEqual([t["status"] for t in client.traces], ["error", "ok"])
+        self.assertEqual([t["attempt"] for t in client.traces], [1, 2])
+
+    def test_retry_exhaustion_is_bounded(self):
+        class AlwaysInvalid(FakeClient):
+            def generate(self, system, payload, schema):
+                result = super().generate(system, payload, schema)
+                data = result.model_dump()
+                data["preferred_elements"] = [dict(element="style", evidence="invented")]
+                return schema.model_validate(data)
+        client = AlwaysInvalid()
+        with self.assertRaisesRegex(ValueError, "preferred_elements.0"):
+            LLMAnalyzer(client, version=2, max_retries=2).analyze("original")
+        self.assertEqual(len(client.calls), 3)
+        self.assertTrue(all(t["status"] == "error" for t in client.traces))
+
+    def test_resume_reuses_six_and_retries_only_missing_review(self):
+        client = BatchFlowTests.BatchClient()
+        pipeline = AnalysisPipeline(client, version=2, batch_analysis=True)
+        previous = pipeline.analyze(window())
+        previous["review_results"][5] = {"review_id": window().reviews[5].review_id, "status": "error"}
+        client.calls.clear()
+        client.traces.clear()
+        result = pipeline.analyze(window(), previous=previous)
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(sum(r.get("reused", False) for r in result["review_results"]), 6)
+        self.assertEqual(len(client.calls), 2)
+        self.assertEqual(client.calls[0][1]["review"], window().reviews[5].review)
+        self.assertEqual(client.calls[1][2].__name__, "BatchSummary")
+
+    def test_saved_failures_and_schema_regression(self):
+        # Minimal regression cases extracted from taxonomy2_preferences_01 runs.
+        from ai.analysis.schemas.output_schema import get_generation_schema, get_batch_schemas
+        schema = get_generation_schema(2, True)
+        data = dict(sentiment="positive", emotions=[], aspects=[], reader_responses=[],
+                    preferred_elements=[], disliked_elements=[], preferred_themes=[], summary="review summary")
+        data["aspects"] = [dict(category="TOPIC_IDEA", target="memory", sentiment="positive", evidence="human memory")]
+        with self.assertRaisesRegex(ValueError, "aspects.0.evidence"):
+            LLMAnalyzer.validate_result(schema.model_validate(data), "original memory")
+        data["aspects"] = []
+        data["disliked_elements"] = [dict(element="PERSON_CHARACTER", evidence="pity")]
+        with self.assertRaisesRegex(ValidationError, "concrete preference"):
+            schema.model_validate(data)
+        with self.assertRaises(ValidationError):
+            get_batch_schemas(2).BatchSummary.model_validate(dict(preferred_aspects=[], disliked_aspects=[],
+                preferred_topics=[], emotions=["empathy"], summary="batch summary"))
+
+    def test_batch_retry_and_resume_input_guard(self):
+        from ai.analysis.resume import validate_resume
+        class FixedBatch(BatchFlowTests.BatchClient):
+            def generate(self, system, payload, schema):
+                if schema.__name__ == "BatchSummary" and "failed validation" not in system:
+                    self.calls.append((system, payload, schema))
+                    self.traces.append({"status": "error"})
+                    return schema.model_validate(dict(emotions=["??"], summary="wrong"))
+                return super().generate(system, payload, schema)
+        client = FixedBatch()
+        result = AnalysisPipeline(client, version=2, batch_analysis=True, max_retries=1).analyze(window())
+        self.assertEqual(result["batch_status"], "ok")
+        self.assertEqual(len(client.calls), 9)
+        self.assertIn("preferred_emotions", client.calls[-1][0])
+        row = record()
+        cfg = config()
+        validate_resume(cfg, [window()], INPUT, [row])
+        row["metadata"]["input_sha256"] = "wrong"
+        with self.assertRaisesRegex(ValueError, "input differs"):
+            validate_resume(cfg, [window()], INPUT, [row])
+
+
+class ResumeCliTests(unittest.TestCase):
+    def test_complete_batch_is_reused_without_calls(self):
+        client = BatchFlowTests.BatchClient()
+        pipeline = AnalysisPipeline(client, version=2, batch_analysis=True)
+        previous = pipeline.analyze(window())
+        client.calls.clear()
+        result = pipeline.analyze(window(), previous=previous)
+        self.assertTrue(result["batch_reused"])
+        self.assertEqual(client.calls, [])
+
+    def test_resume_cli_preserves_provenance(self):
+        from ai.analysis.resume import main as resume_main
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cfg = config().model_copy(update={"version": 2, "batch_analysis": True, "aggregate_profile": False})
+            cp = root / "config.json"
+            cp.write_text(cfg.model_dump_json(), encoding="utf-8")
+            saved = root / "previous.jsonl"
+            with patch("ai.analysis.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
+                main(["--config", str(cp), "--input", str(INPUT), "--output", str(saved)])
+            row = json.loads(saved.read_text(encoding="utf-8"))
+            row["batch_status"] = "error"
+            saved.write_text(json.dumps(row), encoding="utf-8")
+            output = root / "resumed.jsonl"
+            with patch("ai.analysis.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
+                self.assertEqual(resume_main(["--config", str(cp), "--input", str(INPUT), "--previous", str(saved), "--output", str(output)]), 0)
+            result = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(sum(r.get("reused", False) for r in result["review_results"]), 7)
+            self.assertEqual(len(result["llm_calls"]), 1)
+            self.assertEqual(len(result["previous_llm_calls"]), 8)
+            self.assertIn("resumed_from_sha256", result["metadata"])
+
+
+class UnifiedRunResumeTests(unittest.TestCase):
+    def test_run_resume_reuses_reviews_and_runs_batch_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cfg = config().model_copy(update={"version": 2, "batch_analysis": True, "aggregate_profile": False})
+            cp = root / "config.json"
+            cp.write_text(cfg.model_dump_json(), encoding="utf-8")
+            saved = root / "saved.jsonl"
+            with patch("ai.analysis.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
+                main(["--config", str(cp), "--input", str(INPUT), "--output", str(saved)])
+            row = json.loads(saved.read_text(encoding="utf-8"))
+            row["batch_status"] = "error"
+            saved.write_text(json.dumps(row), encoding="utf-8")
+            out = root / "out.jsonl"
+            with patch("ai.analysis.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["--config", str(cp), "--input", str(INPUT), "--resume", str(saved), "--output", str(out)]), 0)
+            result = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(sum(r.get("reused", False) for r in result["review_results"]), 7)
+            self.assertEqual(len(result["llm_calls"]), 1)
+            self.assertIn("previous_metadata", result)
+            with patch("ai.analysis.run.JSONClient") as client, redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["--config", str(cp), "--input", str(INPUT), "--resume", str(saved), "--validate-only"]), 0)
+                client.assert_not_called()
+            with patch("ai.analysis.run.JSONClient") as client, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    main(["--config", str(cp), "--input", str(INPUT), "--resume", str(saved), "--output", str(saved)])
+                client.assert_not_called()
+
+    def test_resume_rejects_multiple_models_and_standalone_mode(self):
+        for extra in (["--config", str(BASE / "configs/ollama.json"), str(BASE / "configs/api.json")],
+                      ["--config", str(BASE / "configs/ollama.json"), "--input-format", "reviews"]):
+            with patch("ai.analysis.run.JSONClient") as client, redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    main(["--input", str(BASE / "data/samples/amazon_books_50words_500.jsonl") if "reviews" in extra else str(INPUT), "--resume", "unused.jsonl", "--validate-only", *extra])
+                client.assert_not_called()
+
+
+class FourModelExperimentTests(unittest.TestCase):
+    def test_all_four_models_have_identical_requests_and_comparison_conditions(self):
+        from ai.analysis.schemas.output_schema import get_generation_schema
+        configurations = [ExperimentConfig.model_validate_json((BASE / "configs" / filename).read_text(encoding="utf-8"))
+                          for filename in ("llama3.1-8b.json", "qwen3-8b.json", "gemma4-e4b.json", "gemma3-12b.json")]
+        self.assertEqual([c.llm.model for c in configurations], ["llama3.1:8b", "qwen3:8b", "gemma4:e4b", "gemma3:12b"])
+        bodies, runs = [], {}
+        for cfg in configurations:
+            analyzer = LLMAnalyzer(FakeClient(), cfg.prompt_language, cfg.version, cfg.input_policy, cfg.batch_analysis)
+            body = JSONClient(cfg.llm).build_body(analyzer.system, {"review": "text", "rating": 4.5}, get_generation_schema(cfg.version, cfg.batch_analysis))
+            body.pop("model")
+            bodies.append(body)
+            result = AnalysisPipeline(BatchFlowTests.BatchClient(), cfg.prompt_language, cfg.aggregate_profile,
+                                      version=cfg.version, input_policy=cfg.input_policy,
+                                      batch_analysis=cfg.batch_analysis, max_retries=cfg.max_retries).analyze(window())
+            runs[cfg.name] = [{"user_id": window().user_id, "window_id": window().window_id,
+                               "metadata": metadata(cfg, INPUT), "latency_seconds": 1.0, **result}]
+        self.assertTrue(all(body == bodies[0] for body in bodies))
+        labels = gold(next(iter(runs.values()))[0])
+        report = compare([labels], runs)
+        self.assertEqual(report["condition_differences"], [])
+        self.assertEqual(report["common_successful_reviews"], 7)
+        self.assertEqual(len(report["runs"]), 4)
+
+
+class PrepareProfileInputTests(unittest.TestCase):
+    def test_initial_update_and_selection_guards(self):
+        from ai.analysis.prepare_profile_input import prepare_input
+        row = {"user_id": "U0001", "window_id": "W0001",
+               **AnalysisPipeline(BatchFlowTests.BatchClient(), version=2, batch_analysis=True).analyze(window())}
+        initial = prepare_input([row])
+        self.assertIsNone(initial.existing_profile)
+        updated = prepare_input([row], {"profile": {"user_id": "U0001", "summary": "Previous preferences"}})
+        self.assertEqual(updated.existing_profile.summary, "Previous preferences")
+        with self.assertRaises(ValidationError):
+            prepare_input([row], {"user_id": "OTHER", "summary": "Other user"})
+        second = {**row, "window_id": "W0002"}
+        with self.assertRaisesRegex(ValueError, "exactly one"):
+            prepare_input([row, second])
+        self.assertEqual(prepare_input([row, second], window_id="W0002").user_id, "U0001")
+        with self.assertRaisesRegex(ValueError, "did not succeed"):
+            prepare_input([{**row, "batch_status": "error"}])
+
+    def test_cli_generates_valid_input_and_protects_output(self):
+        from ai.analysis.prepare_profile_input import main as prepare_main
+        from ai.analysis.schemas.output_schema import ProfileUpdateInput
+        row = {"user_id": "U0001", "window_id": "W0001",
+               **AnalysisPipeline(BatchFlowTests.BatchClient(), version=2, batch_analysis=True).analyze(window())}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            saved, out = root / "analysis.jsonl", root / "profile-input.json"
+            saved.write_text(json.dumps(row), encoding="utf-8")
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(prepare_main(["--input", str(saved), "--output", str(out)]), 0)
+            self.assertEqual(ProfileUpdateInput.model_validate_json(out.read_text(encoding="utf-8")).user_id, "U0001")
+            before = out.read_bytes()
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                prepare_main(["--input", str(saved), "--output", str(out)])
+            self.assertEqual(out.read_bytes(), before)

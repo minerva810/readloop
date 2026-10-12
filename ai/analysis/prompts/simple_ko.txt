@@ -23,8 +23,6 @@
 ### Lv.2 Emotion
 
 독후감에 나타난 독자의 감정을 다음 클래스 중 0개 이상 선택하세요.
-등장인물이나 인용문 화자의 감정을 독자의 감정으로 간주하지 마세요.
-"주인공이 슬퍼했다"만으로 독자에게 Sadness를 부여하지 마세요.
 
 - Joy
 - Interest
@@ -35,22 +33,22 @@
 - Empathy
 - Disappointment_Boredom
 
+등장 인물의 감정을 독자의 감정을 구분하세요.
+직접 표현된 감정 뿐 아니라, 독후감의 문맥에서 합리적으로 추론할 수 있는 감정도 추출하세요.
 명확하게 나타나는 감정이 여러 개라면 복수로 선택할 수 있습니다.
+감정 단어가 직접 등장하지 않더라도, 독자의 표현과 반응이 특정 감정을 충분히 뒷받침한다면 해당 클래스를 선택할 수 있습니다.
 
 ### Lv.3 Aspect
 
 독자가 책의 어떤 요소를 평가하거나 언급하고 있는지 분석하세요.
 각 Aspect는 반드시 다음 클래스 중 하나로 분류하세요.
 
-- TOPIC_IDEA
-- PERSON_CHARACTER
-- EVENT_EXAMPLE
-- ARGUMENT_INFORMATION
-- SETTING_CONTEXT
-- STYLE_EXPRESSION
-- AUTHOR_INTENT
-- STRUCTURE_PACING
-- DIFFICULTY
+- TOPIC_IDEA : 주제 (성장, 사랑, 비판, 경제, 진화 등)
+- PERSON_CHARACTER : 인물
+- EVENT_EXAMPLE : 사건 (반전, 복선 등), 사례, 연구 등
+- ARGUMENT_INFORMATION : 주장, 명제, 논쟁, 정보 등
+- SETTING_CONTEXT : 배경 (시대, 세계관, 사회/역사적 배경)
+- AUTHOR_STYLE : 저자 (문체, 설명 방식, 의도 등)
 
 각 Aspect에 대해 다음 정보를 추출하세요.
 
@@ -62,15 +60,15 @@
 
 ### Lv.4 Reader Response
 
-독서를 통해 나타난 독자의 인지적·개인적 반응을 분석하세요.
-다음 클래스 중 해당하는 것을 하나 이상 선택할 수 있습니다.
+독서를 통해 나타난 독자의 인지적, 개인적 반응을 분석하세요.
+다음 클래스 중 해당하는 것을 0개 이상 선택할 수 있습니다.
 
-- INSIGHT_LEARNING
-- AGREEMENT
-- DISAGREEMENT
-- QUESTION_CONFUSION
-- SELF_REFLECTION
-- APPLICATION_INTENTION
+- COGNITIVE_RESPONSE : 책을 읽으며 새로운 사실을 알거나, 깨달음을 얻거나, 특정 주제에 대한 생각/ 해석/ 관점을 형성하거나 확장함.
+- AGREEMENT : 책의 특정 주장이나 관점에 동의함.
+- DISAGREEMENT : 책의 특정 주장이나 관점에 반대함.
+- QUESTION_CONFUSION : 책의 내용에 대해 질문이나 의문을 제기함. 또는 이해에 어려움을 느낌.
+- SELF_REFLECTION : 독자가 자신의 경험, 가치관, 행동, 또는 삶을 돌아보거나 작품과 자신의 경험을 연결함.
+- APPLICATION_INTENTION : 책에서 얻은 내용을 실제 행동에 적용, 실천하려는 의도를 표현함
 
 각 Reader Response에 대해 다음 정보를 추출하세요.
 
@@ -78,16 +76,23 @@
 - evidence: 판단의 근거가 되는 독후감의 표현
 
 
-### 입력
+## 입력
 
 사용자 JSON의 review 필드에 독후감 본문이 있습니다.
 모든 모델은 동일한 본문만 사용합니다. 제목, 저자, 별점, 독서 범위는 모델 입력에 포함하지 않습니다.
 
+### Rating(별점) 활용 규칙
+- Rating은 책 '전체'에 대한 만족도를 판단하는 보조 근거입니다. (range:1.0 ~ 5.0)
+- Rating과 Review 본문 평가가 충돌하면 본문 평가를 우선하세요.
+- 전체 Sentiment를 판단할 때 Rating과 Review를 함께 고려하세요.
+- 개별 Aspect의 Sentiment는 반드시 리뷰 본문의 근거를 기준으로 판단하세요.
+- 높은 Rating이 모든 Aspect에 대한 긍정 평가를 의미하지 않습니다.
 
-### 출력 규칙
+## 출력 규칙
 
 - 정의된 taxonomy 이외의 새로운 클래스를 생성하지 마세요.
 - 근거가 없는 Emotion, Aspect, Reader Response를 생성하지 마세요.
 - Emotion, Aspect, Reader Response에 해당하는 내용이 없다면 빈 배열 []을 반환하세요.
 - Aspect와 Reader Response의 evidence는 독후감에서 연속된 원문 구절을 그대로 복사하세요. 의역하거나 생략 부호를 추가하지 마세요.
 - 출력은 지정된 JSON schema를 따라야 합니다.
+Preference example: element must be a concrete description, never a taxonomy label such as PERSON_CHARACTER. A phrase meaning "thought about identity" does not support preferred_themes. Describing loss of humanity does not support either preference or dislike for that theme. Explicit praise for compelling prose supports a preferred element even without saying "I prefer". Summaries must describe the reader's stated reactions without inventing personal experiences, self-reflection, or book events. Criticism of fictional behavior is not negative evaluation of the book.

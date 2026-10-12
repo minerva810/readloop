@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 from statistics import mean
 from ..io import read_jsonl
-from ..schemas.output_schema import ReviewAnalysis, ReviewWindow
+from ..schemas.output_schema import get_schemas
+from pydantic import Field, create_model
 from . import score_reviews
 
 
@@ -20,7 +21,25 @@ def index(rows):
     return indexed
 
 
+def prediction_version(rows):
+    versions = {row.get("metadata", {}).get("config", {}).get("version", 1) for row in rows}
+    if len(versions) != 1:
+        raise ValueError("Taxonomy versions change within one prediction file")
+    version = versions.pop()
+    get_schemas(version)
+    return version
+
+
 def prepare(gold_rows, prediction_rows):
+    schemas = get_schemas(prediction_version(prediction_rows))
+    if prediction_rows[0].get("metadata", {}).get("config", {}).get("batch_analysis", False):
+        # Classification gold may omit summaries; predicted summary is retained but not scored.
+        ReviewAnalysis = create_model("EvaluationReviewAnalysis", __base__=schemas.ReviewAnalysis,
+                                      summary=(str | None, None))
+    else:
+        ReviewAnalysis = schemas.ReviewAnalysis
+    ReviewWindow = create_model("EvaluationReviewWindow", __base__=schemas.ReviewWindow,
+                                review_analyses=(list[ReviewAnalysis], Field(min_length=7, max_length=7)))
     gold = index([
         {"unit": "review", **ReviewAnalysis.model_validate({k: v for k, v in row.items() if k != "unit"}).model_dump(mode="json")}
         if row.get("unit") == "review" else ReviewWindow.model_validate(row).model_dump(mode="json")
@@ -56,9 +75,9 @@ def prepare(gold_rows, prediction_rows):
     return expected, actual
 
 
-def quality(expected, actual, keys):
+def quality(expected, actual, keys, version=1):
     ordered = sorted(keys)
-    return score_reviews([expected[k] for k in ordered], [actual[k] for k in ordered]) if ordered else None
+    return score_reviews([expected[k] for k in ordered], [actual[k] for k in ordered], version) if ordered else None
 
 
 def operational_metrics(rows):
@@ -69,7 +88,8 @@ def operational_metrics(rows):
         known = [n for n in counts if isinstance(n, (int, float)) and not isinstance(n, bool)]
         usage[field] = {"known_total": sum(known), "calls_with_usage": len(known), "calls_missing_usage": len(calls) - len(known)}
     times = [row["latency_seconds"] for row in rows if "latency_seconds" in row]
-    return {"llm_calls": len(calls), "usage": usage,
+    return {"llm_calls": len(calls), "retry_calls": sum(c.get("attempt", 1) > 1 for c in calls),
+            "reused_reviews": sum(r.get("reused", False) for row in rows for r in row.get("review_results", [])), "usage": usage,
             "mean_record_seconds": mean(times) if times else None,
             "total_record_seconds": sum(times) if times else None}
 
@@ -80,10 +100,11 @@ def evaluate(gold_rows, prediction_rows):
         "records": len(prediction_rows),
         "unit": prediction_rows[0].get("unit", "window"),
         "record_failure_rate": sum(r["status"] == "error" for r in prediction_rows) / len(prediction_rows),
+        "batch_failures": sum(r.get("batch_status") == "error" for r in prediction_rows),
         "profile_failures": sum(r.get("profile_status") == "error" for r in prediction_rows),
         "reviews": len(expected), "successful_reviews": len(actual),
         "review_failure_rate": 1 - len(actual) / len(expected),
-        "successful_review_metrics": quality(expected, actual, set(actual)),
+        "successful_review_metrics": quality(expected, actual, set(actual), prediction_version(prediction_rows)),
         "operational": operational_metrics(prediction_rows),
     }
 
@@ -98,8 +119,9 @@ def comparison_conditions(rows):
         if not all(key in meta for key in required) or not config or not llm:
             raise ValueError("Comparison requires run metadata from the current runner")
         signature = {key: meta[key] for key in required}
+        signature["version"] = config.get("version", 1)
         signature["input_format"] = meta.get("input_format", "windows")
-        signature.update({key: config.get(key) for key in ("input_policy", "prompt_language", "aggregate_profile")})
+        signature.update({key: config.get(key) for key in ("input_policy", "prompt_language", "aggregate_profile", "batch_analysis", "max_retries")})
         signature.update({key: llm.get(key) for key in ("temperature", "max_tokens", "token_limit_field", "response_format", "context_length", "timeout_seconds")})
         signatures.append(signature)
     if any(value != signatures[0] for value in signatures):
@@ -114,6 +136,8 @@ def comparison_conditions(rows):
 def compare(gold_rows, runs):
     if not runs:
         raise ValueError("No prediction files")
+    if len({prediction_version(rows) for rows in runs.values()}) != 1:
+        raise ValueError("Cannot compare runs with different taxonomy versions")
     prepared = {name: prepare(gold_rows, rows) for name, rows in runs.items()}
     common = set.intersection(*(set(actual) for _, actual in prepared.values()))
     conditions = {name: comparison_conditions(rows) for name, rows in runs.items()}
@@ -125,7 +149,7 @@ def compare(gold_rows, runs):
     for name, rows in runs.items():
         expected, actual = prepared[name]
         reports[name] = evaluate(gold_rows, rows)
-        reports[name]["paired_review_metrics"] = quality(expected, actual, common)
+        reports[name]["paired_review_metrics"] = quality(expected, actual, common, prediction_version(rows))
         reports[name]["model"] = rows[0]["metadata"]["config"]["llm"]["model"]
         reports[name]["provider"] = rows[0]["metadata"]["config"]["llm"]["provider"]
     return {"common_successful_reviews": len(common), "condition_differences": differences,

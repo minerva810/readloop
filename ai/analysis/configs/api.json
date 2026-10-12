@@ -10,7 +10,10 @@
     "response_format": "prompt"
   },
   "prompt_language": "ko",
-  "input_policy": "review_only",
+  "input_policy": "review_rating",
   "name": "api-model-a",
-  "aggregate_profile": true
+  "aggregate_profile": false,
+  "version": 2,
+  "batch_analysis": true,
+  "max_retries": 2
 }

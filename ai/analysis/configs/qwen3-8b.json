@@ -1,15 +1,19 @@
 {
-    "llm": {
-        "provider": "ollama",
-        "endpoint": "http://localhost:11434/api/chat",
-        "model": "qwen3:8b",
-        "temperature": 0,
-        "max_tokens": 4096,
-        "timeout_seconds": 120,
-        "response_format": "prompt"
-    },
-    "prompt_language": "ko",
-    "input_policy": "review_only",
-    "name": "qwen3-8b",
-    "aggregate_profile": false
+  "llm": {
+    "provider": "ollama",
+    "endpoint": "http://localhost:11434/api/chat",
+    "model": "qwen3:8b",
+    "temperature": 0,
+    "max_tokens": 4096,
+    "timeout_seconds": 120,
+    "response_format": "json_schema",
+    "context_length": 8192
+  },
+  "prompt_language": "ko",
+  "input_policy": "review_rating",
+  "name": "qwen3-8b",
+  "aggregate_profile": false,
+  "version": 2,
+  "batch_analysis": true,
+  "max_retries": 2
 }

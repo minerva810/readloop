@@ -22,7 +22,7 @@ class ReviewInput(StrictModel):
     author: str
     page_range: PageRange
     date: Date
-    rating: float = Field(ge=0, le=5)
+    rating: float = Field(ge=1, le=5)
     review: str = Field(min_length=1)
     user_id: str | None = None
     book_id: str | None = None
@@ -47,3 +47,5 @@ class DatasetReview(StrictModel):
     """An independent benchmark review, with no asserted user ownership."""
     review_id: str = Field(min_length=1)
     review: str = Field(min_length=1)
+
+    rating: float | None = Field(default=None, ge=1, le=5)

@@ -1,0 +1,195 @@
+//output_example.jsonl
+{
+  "user_id": "U0001",
+  "window_id": "W0001",
+  "review_analyses": [
+    {
+      "review_id": "R0001",
+      "sentiment": "positive",
+      "emotions": ["Empathy", "Interest"],
+      "aspects": [
+        {
+          "category": "PERSON_CHARACTER",
+          "target": "싱클레어",
+          "sentiment": "positive",
+          "evidence": "싱클레어가 자신의 내면을 찾아가는 과정이 인상 깊었다."
+        },
+        {
+          "category": "TOPIC_IDEA",
+          "target": "성장",
+          "sentiment": "positive",
+          "evidence": "싱클레어가 자신의 내면을 찾아가는 과정이 인상 깊었다."
+        }
+      ]
+    },
+    {
+      "review_id": "R0002",
+      "sentiment": "positive",
+      "emotions": ["Empathy", "Interest"],
+      "aspects": [
+        {
+          "category": "PERSON_CHARACTER",
+          "target": "요시코",
+          "sentiment": "positive",
+          "evidence": "요조의 표현에 따르면, 요시코는 신뢰의 천재다. 남을 의심할 줄을 모른다."
+        },
+        {
+          "category": "TOPIC_IDEA",
+          "target": "솔직함과 용기, 순수함",
+          "sentiment": "positive",
+          "evidence": "아무리 큰 슬픔을 겪게 될지라도, 한 순간의 큰 행복을 갖고 싶다 말하는 솔직함과 용기, 순수함이 부러웠다."
+        }
+      ],
+      "reader_responses": [
+        {
+          "category": "SELF_REFLECTION", 
+          "evidence": "아무리 큰 슬픔을 겪게 될지라도, 한 순간의 큰 행복을 갖고 싶다 말하는 솔직함과 용기, 순수함이 부러웠다."
+        }
+      ]
+    },
+    {
+      "review_id": "R0003",
+      "sentiment": "negative",
+      "emotions": ["Disappointment_Boredom", "Anger_Disgust", "Sadness"],
+      "aspects": [
+        {
+          "category": "PERSON_CHARACTER",
+          "target": "주인공",
+          "sentiment": "negative",
+          "evidence": "솔직히 주인공 불쌍하긴한데 너무 자기연민에 빠져있어서 별로."
+        }
+      ],
+      "reader_responses": [
+        {
+          "category": "DISAGREEMENT", 
+          "evidence": "이게 왜 유명한 건지 이해 안됨"
+        }
+      ]
+    },
+    {
+      "review_id": "R0004",
+      "sentiment": "positive",
+      "emotions": ["Interest", "Empathy", "Anger_Disgust"],
+      "aspects": [
+        {
+          "category": "TOPIC_IDEA",
+          "target": "인간성 상실",
+          "sentiment": "negative",
+          "evidence": "전반적으로 인간성을 잃어간, 회색 인간들에 대한 내용."
+        },
+        {
+          "category": "PERSON_CHARACTER",
+          "target": "회색 인간",
+          "sentiment": "negative",
+          "evidence": "전반적으로 인간성을 잃어간, 회색 인간들에 대한 내용."
+        },
+        {
+          "category": "TOPIC_IDEA",
+          "target": "<소년과 소녀>",
+          "sentiment": "negative",
+          "evidence": "<소년과 소녀>단편에서 탁상공론이 생각났다."
+        },
+        {
+          "category": "AUTHOR_STYLE",
+          "target": "문장",
+          "sentiment": "positive",
+          "evidence": "흡입력 있는 문장에, 신선한 스토리. 단편이지만 강렬하다."
+        },
+        {
+          "category": "AUTHOR_STYLE",
+          "target": "스토리",
+          "sentiment": "positive",
+          "evidence": "흡입력 있는 문장에, 신선한 스토리. 단편이지만 강렬하다."
+        }
+      ],
+      "reader_responses": [
+        {
+          "category": "INSIGHT_LEARNING", 
+          "evidence": "인류 최후의 지성이란 것들이 본질을 망각한 채 자신들만의 논리로 속단하는 것이 참 역겹고 멍청하기 짝이없다."
+        }
+      ], 
+    },
+    {
+      "review_id": "R0005",
+      "sentiment": "positive",
+      "emotions": ["Interest", "Surprise", "Anger_Disgust"],
+      "aspects": [
+        {
+          "category": "AUTHOR_STYLE",
+          "target": "설정",
+          "sentiment": "positive",
+          "evidence": "단편 설정이 참신하다."
+        },
+        {
+          "category": "TOPIC_IDEA",
+          "target": "<낮인간, 밤인간>",
+          "sentiment": "negative",
+          "evidence": "<낮인간, 밤인간>이라는 단편에서 사람들은 서로를 어떠한 이유로 미워하고, 편을 가르며 싸운다."
+        },
+        {
+          "category": "TOPIC_IDEA",
+          "target": "미움의 이유",
+          "sentiment": "negative",
+          "evidence": "그러다 미워함의 이유도 망각한 채 비난한다. 미움의 이유가 행위에서 행위의 주체로 옮겨간 것이다."
+        }
+      ],
+      "reader_responses": [
+        {
+          "category": "INSIGHT_LEARNING", 
+          "evidence": "요즘 우리 사회를 보는 것 같았다."
+        }
+      ]
+    },
+    {
+      "review_id": "R0006",
+      "sentiment": "positive",
+      "emotions": ["Surprise", "Interest"],
+      "aspects": [
+        {
+          "category": "TOPIC_IDEA",
+          "target": "인간의 기억과 정체성",
+          "sentiment": "positive",
+          "evidence": "미친 반전의 범죄 스릴러 책인 줄 알았는데, 인간의 기억과 정체성에 대해서 생각해 보게 되었다."
+        },
+        {
+          "category": "AUTHOR_STYLE",
+          "target": "반전",
+          "sentiment": "positive",
+          "evidence": "미친 반전의 범죄 스릴러 책인 줄 알았는데, 인간의 기억과 정체성에 대해서 생각해 보게 되었다."
+        }
+      ],
+      "reader_responses": [
+        {
+          "category": "INSIGHT_LEARNING", 
+          "evidence": "미친 반전의 범죄 스릴러 책인 줄 알았는데, 인간의 기억과 정체성에 대해서 생각해 보게 되었다."
+        }
+      ]
+    },
+    {
+      "review_id": "R0007",
+      "sentiment": "positive",
+      "emotions": ["Empathy", "Sadness"],
+      "aspects": [
+        {
+          "category": "AUTHOR_STYLE",
+          "target": "대사",
+          "sentiment": "positive",
+          "evidence": "대사 하나하나가 가슴을 울린다."
+        },
+        {
+          "category": "PERSON_CHARACTER", 
+          "target": "콜리", 
+          "sentiment": "positive", 
+          "evidence": "천 개의 단어만으로 이루어진 콜리의 짧은 생애."
+        },  
+        {
+          "category": "TOPIC_IDEA", 
+          "target": "천 개의 파랑", 
+          "sentiment": "positive", 
+          "evidence": "천 개의 단어만으로 이루어진 콜리의 짧은 생애. 그 모든 단어가 하늘이고 파랑이었다. 콜리의 천 개의 파랑."
+        }
+      ],
+      "reader_responses": []
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 """Exact-match metrics; no fuzzy aspect matching or LLM judge."""
-from ..schemas.taxonomy_v1 import Emotion, Sentiment, ReaderResponse
+from ..schemas.output_schema import get_schemas
 
 
 def prf(tp, fp, fn):
@@ -22,7 +22,9 @@ def multilabel(gold, predicted, labels):
             "per_label": per_label}
 
 
-def score_reviews(gold, predicted):
+def score_reviews(gold, predicted, version=1):
+    taxonomy = get_schemas(version).taxonomy
+    Sentiment, Emotion, ReaderResponse = taxonomy.Sentiment, taxonomy.Emotion, taxonomy.ReaderResponse
     if not gold or len(gold) != len(predicted):
         raise ValueError("Need equal, non-empty aligned review lists")
     result = {

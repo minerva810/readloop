@@ -43,7 +43,7 @@ def load_reviews(path):
         body = row.get("review", row.get("text"))
         if body is None:
             raise ValueError(f"Review row {number} needs review or text")
-        item = DatasetReview(review_id=row.get("review_id", f"row-{number:06d}"), review=body)
+        item = DatasetReview(review_id=row.get("review_id", f"row-{number:06d}"), review=body, rating=row.get("rating"))
         if item.review_id in seen:
             raise ValueError(f"Duplicate review_id: {item.review_id}")
         seen.add(item.review_id)

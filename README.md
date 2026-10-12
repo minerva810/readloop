@@ -1,5 +1,7 @@
 # ReadLoop LLM-only analysis
 
+REST API 실행 및 백엔드 연동: [AI API 문서](ai/api/README.md).
+
 같은 사용자의 독후감 7개 또는 독립적인 리뷰 데이터셋을 LLM으로 분석하고, 여러 모델의 성능을 동일한 데이터로 비교합니다.
 Ollama 로컬 서버와 Chat Completions 호환 유료 API를 지원합니다. 모델명과 주소는 설정 파일에서 지정합니다.
 현재 모델은 미정이며, 설정 파일의 `REPLACE_WITH_*` 값을 실제 모델로 바꿔야 합니다.

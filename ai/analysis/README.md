@@ -143,6 +143,18 @@ taxonomy, 모델과 주요 설정을 확인하며 다른 입력 파일을 사용
 다루는 별도 유틸리티로 유지합니다. 새 window 실행과 REST API는 이들을 후속 모델 호출에 사용하지 않습니다.
 `profile_summary`를 수동 실행하면 별도의 모델 호출이 발생합니다.
 
+과거의 성공한 Batch Summary로 프로필을 생성할 때는 입력 파일을 먼저 준비합니다.
+`successful-analysis.jsonl`은 `batch_status: "ok"`이고 `batch_summary`가 있는 실제 결과 파일로 바꾸세요.
+실패한 분석 파일로는 프로필 입력을 만들 수 없습니다.
+
+```powershell
+python -m ai.analysis.prepare_profile_input --input successful-analysis.jsonl --output ai/analysis/runs/qwen3-8b/profile_input_01.json
+python -m ai.analysis.profile_summary --config ai/analysis/configs/qwen3-8b.json --input ai/analysis/runs/qwen3-8b/profile_input_01.json --output ai/analysis/runs/qwen3-8b/profile_01.json
+```
+
+`FileNotFoundError`는 입력 JSON이 아직 생성되지 않았거나 경로가 잘못됐다는 뜻입니다.
+새 window 실행은 이미 `profile`을 포함하므로 위의 별도 생성 절차는 필요하지 않습니다.
+
 ## 테스트
 
 ```powershell

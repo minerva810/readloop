@@ -105,4 +105,3 @@ class WindowTests(unittest.TestCase):
         source = window()
         payload = WindowAnalyzer(FakeClient(), input_policy="review_only").payload(source.user_id, source.reviews)
         self.assertTrue(all("rating" not in r for r in payload["reviews"]))
-

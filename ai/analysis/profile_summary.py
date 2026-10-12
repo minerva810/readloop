@@ -31,6 +31,14 @@ def main(argv=None):
     parser.add_argument("--output", type=Path)
     parser.add_argument("--validate-only", action="store_true")
     args = parser.parse_args(argv)
+    if not args.input.is_file():
+        parser.error(
+            f"Profile input file not found: {args.input}. "
+            "Create it first with: python -m ai.analysis.prepare_profile_input "
+            f'--input <successful-analysis.jsonl> --output "{args.input}". '
+            "The analysis must have batch_status=ok. New window runs already include profile; "
+            "this separate command is only needed for saved batch summaries."
+        )
     config = ExperimentConfig.model_validate_json(args.config.read_text(encoding="utf-8-sig"))
     source = ProfileUpdateInput.model_validate_json(args.input.read_text(encoding="utf-8-sig"))
     if args.validate_only:

@@ -45,12 +45,12 @@ def run_experiment(config, windows, input_path, output_path, input_format="windo
     experiment_started = perf_counter()
     info = metadata(config, input_path)
     info["input_format"] = input_format
+    info["execution_mode"] = "window_once" if input_format == "windows" else "single_review"
+    info["retries"] = 0 if input_format == "windows" else config.max_retries
     if resume_path is not None:
         info["resumed_from_sha256"] = digest(resume_path.read_bytes())
     failures = 0
-    review_steps = sum(len(window.reviews) for window in windows) if input_format == "windows" else len(windows)
-    profile_steps = len(windows) if input_format == "windows" and (config.aggregate_profile or config.batch_analysis) else 0
-    total_steps = review_steps + profile_steps
+    total_steps = len(windows)
     completed_steps = 0
     previous_progress_width = 0
 
@@ -81,7 +81,7 @@ def run_experiment(config, windows, input_path, output_path, input_format="windo
             identity = ({"user_id": window.user_id, "window_id": window.window_id} if input_format == "windows"
                         else {"unit": "review", "review_id": window.review_id})
             sources = window.reviews if input_format == "windows" else [window]
-            record = {**identity, "metadata": info}
+            record = {**identity, "metadata": info, "execution_mode": info["execution_mode"]}
             saved = previous[(window.user_id, window.window_id)] if previous is not None else None
             if saved is not None:
                 record.update(previous_metadata=saved["metadata"], previous_llm_calls=saved.get("llm_calls", []))
@@ -89,12 +89,9 @@ def run_experiment(config, windows, input_path, output_path, input_format="windo
                 record.update(status="error", setup_error=setup_error, profile_status="skipped",
                               review_results=[{"review_id": r.review_id, "status": "error", "error": setup_error}
                                               for r in sources])
-                if config.batch_analysis:
-                    record["batch_status"] = "skipped"
-                for source in sources:
-                    report_progress(f"review {source.review_id}: setup error")
-                if input_format == "windows" and (config.aggregate_profile or config.batch_analysis):
-                    report_progress(f"profile {window.window_id}: skipped")
+                if input_format == "windows":
+                    record.update(batch_status="error", profile_status="error")
+                report_progress(f"{identity}: setup error")
             else:
                 record.update(pipeline.analyze(window, previous=saved) if input_format == "windows" else pipeline.analyze_single(window))
             failures += record["status"] == "error"

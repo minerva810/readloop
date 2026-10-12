@@ -39,6 +39,13 @@ class FakeClient:
     def generate(self, system, payload, schema):
         self.calls.append((system, payload, schema))
         self.traces.append({"status": "ok", "usage": {"prompt_tokens": 10, "completion_tokens": 5}})
+        if "review_analyses" in schema.model_fields:
+            analysis = dict(sentiment="positive", emotions=["Sadness"], aspects=[], reader_responses=[],
+                            preferred_elements=[], disliked_elements=[], preferred_themes=[], summary="Review summary.")
+            return schema(review_analyses=[{"review_id": r["review_id"], "analysis": analysis} for r in payload["reviews"]],
+                          batch_summary=dict(preferred_aspects=[], disliked_aspects=[], preferred_topics=[],
+                                             preferred_emotions=[], summary="This batch shows interest in identity."),
+                          profile=dict(summary="Updated preferences, preserving previous patterns."))
         if schema is PreferenceProfile:
             return schema(preferred_aspects=[], disliked_aspects=[], preferred_topics=[], preferred_emotions=[], summary="Limited evidence.")
         return schema(sentiment="positive", emotions=["Sadness"], aspects=[], reader_responses=[], preferred_elements=[], disliked_elements=[], preferred_themes=[])
@@ -102,48 +109,50 @@ class PipelineTests(unittest.TestCase):
         one = AnalysisPipeline(a).analyze(window())
         two = AnalysisPipeline(b).analyze(window())
         self.assertEqual(a.calls, b.calls)
-        self.assertEqual(len(a.calls), 8)
+        self.assertEqual(len(a.calls), 1)
         self.assertEqual(one["output"], two["output"])
-        self.assertEqual(set(a.calls[0][1]), {"review"})
+        self.assertEqual(set(a.calls[0][1]), {"reviews", "existing_profile"})
+        self.assertEqual(len(a.calls[0][1]["reviews"]), 7)
         self.assertEqual(one["output"]["review_analyses"][0]["sentiment"], "positive")
         self.assertEqual(one["output"]["review_analyses"][0]["emotions"], ["Sadness"])
-        self.assertEqual(a.traces[0]["review_id"], window().reviews[0].review_id)
+        self.assertEqual(a.traces[0]["stage"], "window")
 
-    def test_profile_failure_keeps_review_results(self):
+    def test_profile_failure_fails_entire_window(self):
         class BrokenProfile(FakeClient):
             def generate(self, system, payload, schema):
-                if schema is PreferenceProfile: raise ValueError("profile failed")
-                return super().generate(system, payload, schema)
+                result = super().generate(system, payload, schema).model_dump()
+                result.pop("profile")
+                return schema.model_validate(result)
         row = record(BrokenProfile())
         self.assertEqual(row["profile_status"], "error")
         self.assertEqual(len(row["review_results"]), 7)
-        report = evaluate([gold(row)], [row])
-        self.assertEqual(report["successful_reviews"], 7)
-        self.assertEqual(report["review_failure_rate"], 0)
+        report = evaluate([gold(record())], [row])
+        self.assertEqual(report["successful_reviews"], 0)
+        self.assertEqual(report["review_failure_rate"], 1)
         self.assertEqual(report["record_failure_rate"], 1)
 
-    def test_review_failure_continues_remaining_reviews(self):
+    def test_review_failure_fails_entire_window(self):
         class BrokenReview(FakeClient):
             def generate(self, system, payload, schema):
-                if payload.get("review") == window().reviews[0].review: raise ValueError("bad review")
-                return super().generate(system, payload, schema)
+                result = super().generate(system, payload, schema).model_dump()
+                result["review_analyses"][0]["analysis"]["sentiment"] = "invalid"
+                return schema.model_validate(result)
         row = record(BrokenReview())
-        self.assertEqual(sum(r["status"] == "ok" for r in row["review_results"]), 6)
-        self.assertEqual(row["profile_status"], "skipped")
+        self.assertEqual(sum(r["status"] == "ok" for r in row["review_results"]), 0)
+        self.assertEqual(row["profile_status"], "error")
 
-    def test_no_profile_mode(self):
+    def test_window_always_generates_profile(self):
         client = FakeClient()
         row = AnalysisPipeline(client, aggregate_profile=False).analyze(window())
-        self.assertEqual(len(client.calls), 7)
-        self.assertEqual(row["profile_status"], "skipped")
+        self.assertEqual(len(client.calls), 1)
+        self.assertEqual(row["profile_status"], "ok")
         self.assertEqual(row["status"], "ok")
 
     def test_progress_callback_reports_reviews_and_profile(self):
         progress = []
         source = window()
         AnalysisPipeline(FakeClient(), progress_callback=progress.append).analyze(source)
-        self.assertEqual(progress, [f"review {review.review_id}" for review in source.reviews]
-                         + [f"profile {source.window_id}: ok"])
+        self.assertEqual(progress, [f"window {source.window_id}: ok"])
 
     def test_evidence_validation_updates_call_status(self):
         for field, item in (("aspects", {"category": "STYLE_EXPRESSION", "target": "style", "sentiment": "positive", "evidence": "invented"}),
@@ -389,6 +398,11 @@ class TaxonomyVersionTests(unittest.TestCase):
         schemas = get_schemas(2)
         class V2Client(FakeClient):
             def generate(self, system, payload, schema):
+                if "review_analyses" in schema.model_fields:
+                    result = super().generate(system, payload, schema).model_dump()
+                    for row, source in zip(result["review_analyses"], payload["reviews"]):
+                        row["analysis"]["aspects"] = [dict(category="AUTHOR_STYLE", target="style", sentiment="positive", evidence=source["review"])]
+                    return schema.model_validate(result)
                 if schema is schemas.PreferenceProfile:
                     return schema(preferred_aspects=[], disliked_aspects=[], preferred_topics=[], preferred_emotions=[], summary="Limited evidence.")
                 text = payload["review"]
@@ -412,8 +426,10 @@ class RatingInputTests(unittest.TestCase):
             client = FakeClient(config(provider=provider).llm)
             pipeline = AnalysisPipeline(client, version=2, input_policy="review_rating", aggregate_profile=False)
             pipeline.analyze(window())
-            for source, (_, payload, schema) in zip(window().reviews, client.calls):
-                self.assertEqual(payload, {"review": source.review, "rating": source.rating})
+            self.assertEqual(len(client.calls), 1)
+            _, payload, schema = client.calls[0]
+            for source, review in zip(window().reviews, payload["reviews"]):
+                self.assertEqual(review, {"review_id": source.review_id, "review": source.review, "rating": source.rating})
                 self.assertIn("COGNITIVE_RESPONSE", schema.model_json_schema()["$defs"]["ReaderResponse"]["enum"])
                 self.assertNotIn("INSIGHT_LEARNING", schema.model_json_schema()["$defs"]["ReaderResponse"]["enum"])
 
@@ -449,6 +465,8 @@ class RatingInputTests(unittest.TestCase):
 class BatchFlowTests(unittest.TestCase):
     class BatchClient(FakeClient):
         def generate(self, system, payload, schema):
+            if "review_analyses" in schema.model_fields:
+                return super().generate(system, payload, schema)
             self.calls.append((system, payload, schema))
             self.traces.append({"status": "ok", "usage": {"prompt_tokens": 10, "completion_tokens": 5}})
             if schema.__name__ == "BatchSummary":
@@ -464,35 +482,35 @@ class BatchFlowTests(unittest.TestCase):
                "metadata": metadata(cfg, INPUT), "latency_seconds": 1.0,
                **AnalysisPipeline(client, version=2, batch_analysis=True).analyze(window())}
         self.assertEqual(row["batch_status"], "ok")
-        self.assertEqual(row["profile_status"], "skipped")
-        self.assertEqual(len(client.calls), 8)
-        self.assertEqual(client.traces[-1]["stage"], "batch")
+        self.assertEqual(row["profile_status"], "ok")
+        self.assertEqual(len(client.calls), 1)
+        self.assertEqual(client.traces[-1]["stage"], "window")
         self.assertTrue(all(r["analysis"]["summary"] for r in row["review_results"]))
         labels = copy.deepcopy(gold(row))
         for r in labels["review_analyses"]:
             r.pop("summary")
         self.assertEqual(compare([labels], {"batch": [row]})["runs"]["batch"]["successful_reviews"], 7)
 
-    def test_failed_review_skips_batch(self):
+    def test_failed_window_has_no_partial_results(self):
         class BrokenReview(self.BatchClient):
             def generate(self, system, payload, schema):
-                if payload.get("review") == window().reviews[0].review:
+                if payload["reviews"][0]["review"] == window().reviews[0].review:
                     raise ValueError("review failure")
                 return super().generate(system, payload, schema)
         row = AnalysisPipeline(BrokenReview(), version=2, batch_analysis=True).analyze(window())
-        self.assertEqual(row["batch_status"], "skipped")
-        self.assertEqual(sum(r["status"] == "ok" for r in row["review_results"]), 6)
+        self.assertEqual(row["batch_status"], "error")
+        self.assertEqual(sum(r["status"] == "ok" for r in row["review_results"]), 0)
         self.assertNotIn("batch_summary", row)
 
-    def test_failed_batch_preserves_reviews(self):
+    def test_failed_batch_fails_entire_window(self):
         class BrokenBatch(self.BatchClient):
             def generate(self, system, payload, schema):
-                if schema.__name__ == "BatchSummary":
-                    raise ValueError("batch failure")
-                return super().generate(system, payload, schema)
+                result = super().generate(system, payload, schema).model_dump()
+                result["batch_summary"]["preferred_emotions"] = ["invalid"]
+                return schema.model_validate(result)
         row = AnalysisPipeline(BrokenBatch(), version=2, batch_analysis=True).analyze(window())
         self.assertEqual(row["batch_status"], "error")
-        self.assertEqual(sum(r["status"] == "ok" for r in row["review_results"]), 7)
+        self.assertEqual(sum(r["status"] == "ok" for r in row["review_results"]), 0)
 
     def test_profile_update_and_user_isolation(self):
         from ai.analysis.profile_summary import update_profile
@@ -522,7 +540,7 @@ class BatchFlowTests(unittest.TestCase):
             with patch("ai.analysis.run.JSONClient", self.BatchClient), redirect_stdout(io.StringIO()):
                 self.assertEqual(main(["--config", str(cfg), "--input", str(INPUT), "--output", str(out)]), 0)
             row = json.loads(out.read_text(encoding="utf-8"))
-            self.assertEqual(len(row["llm_calls"]), 8)
+            self.assertEqual(len(row["llm_calls"]), 1)
             request = root / "profile_input.json"
             request.write_text(json.dumps(dict(user_id=row["user_id"], existing_profile=None, batch_summary=row["batch_summary"])), encoding="utf-8")
             output = root / "profile.json"
@@ -558,6 +576,12 @@ class ReviewPreferenceTests(unittest.TestCase):
         class PreferenceClient(BatchFlowTests.BatchClient):
             def generate(self, system, payload, schema):
                 result = super().generate(system, payload, schema)
+                if "reviews" in payload:
+                    data = result.model_dump()
+                    for row, source in zip(data["review_analyses"], payload["reviews"]):
+                        row["analysis"]["preferred_elements"] = [{"element": "character portrayal", "evidence": source["review"]}]
+                        row["analysis"]["preferred_themes"] = [{"theme": "identity", "evidence": source["review"]}]
+                    return schema.model_validate(data)
                 if "review" in payload:
                     data = result.model_dump()
                     data["preferred_elements"] = [{"element": "character portrayal", "evidence": payload["review"]}]
@@ -570,7 +594,8 @@ class ReviewPreferenceTests(unittest.TestCase):
                "metadata": metadata(cfg, INPUT), "latency_seconds": 1.0,
                **AnalysisPipeline(client, version=2, batch_analysis=True).analyze(window())}
         self.assertEqual(row["status"], "ok")
-        self.assertEqual(client.calls[-1][1]["reviews"][0]["analysis"]["preferred_themes"][0]["theme"], "identity")
+        self.assertEqual(len(client.calls), 1)
+        self.assertEqual(row["output"]["review_analyses"][0]["preferred_themes"][0]["theme"], "identity")
         self.assertEqual(row["output"]["review_analyses"][0]["preferred_elements"][0]["element"], "character portrayal")
         labels = copy.deepcopy(gold(row))
         for review in labels["review_analyses"]:
@@ -616,7 +641,7 @@ class RetryResumeTests(unittest.TestCase):
         self.assertEqual(len(client.calls), 3)
         self.assertTrue(all(t["status"] == "error" for t in client.traces))
 
-    def test_resume_reuses_six_and_retries_only_missing_review(self):
+    def test_resume_incomplete_window_regenerates_all_seven_once(self):
         client = BatchFlowTests.BatchClient()
         pipeline = AnalysisPipeline(client, version=2, batch_analysis=True)
         previous = pipeline.analyze(window())
@@ -625,10 +650,10 @@ class RetryResumeTests(unittest.TestCase):
         client.traces.clear()
         result = pipeline.analyze(window(), previous=previous)
         self.assertEqual(result["status"], "ok")
-        self.assertEqual(sum(r.get("reused", False) for r in result["review_results"]), 6)
-        self.assertEqual(len(client.calls), 2)
-        self.assertEqual(client.calls[0][1]["review"], window().reviews[5].review)
-        self.assertEqual(client.calls[1][2].__name__, "BatchSummary")
+        self.assertEqual(sum(r.get("reused", False) for r in result["review_results"]), 0)
+        self.assertEqual(len(client.calls), 1)
+        self.assertEqual(len(client.calls[0][1]["reviews"]), 7)
+        self.assertEqual(client.calls[0][2].__name__, "WindowInference")
 
     def test_saved_failures_and_schema_regression(self):
         # Minimal regression cases extracted from taxonomy2_preferences_01 runs.
@@ -647,20 +672,20 @@ class RetryResumeTests(unittest.TestCase):
             get_batch_schemas(2).BatchSummary.model_validate(dict(preferred_aspects=[], disliked_aspects=[],
                 preferred_topics=[], emotions=["empathy"], summary="batch summary"))
 
-    def test_batch_retry_and_resume_input_guard(self):
+    def test_window_does_not_retry_and_resume_checks_input(self):
         from ai.analysis.resume import validate_resume
-        class FixedBatch(BatchFlowTests.BatchClient):
+        class InvalidWindow(BatchFlowTests.BatchClient):
             def generate(self, system, payload, schema):
-                if schema.__name__ == "BatchSummary" and "failed validation" not in system:
+                if schema.__name__ == "WindowInference":
                     self.calls.append((system, payload, schema))
                     self.traces.append({"status": "error"})
                     return schema.model_validate(dict(emotions=["??"], summary="wrong"))
                 return super().generate(system, payload, schema)
-        client = FixedBatch()
+        client = InvalidWindow()
         result = AnalysisPipeline(client, version=2, batch_analysis=True, max_retries=1).analyze(window())
-        self.assertEqual(result["batch_status"], "ok")
-        self.assertEqual(len(client.calls), 9)
-        self.assertIn("preferred_emotions", client.calls[-1][0])
+        self.assertEqual(result["batch_status"], "error")
+        self.assertEqual(len(client.calls), 1)
+        self.assertEqual(client.traces[0]["attempt"], 1)
         row = record()
         cfg = config()
         validate_resume(cfg, [window()], INPUT, [row])
@@ -696,14 +721,14 @@ class ResumeCliTests(unittest.TestCase):
             with patch("ai.analysis.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
                 self.assertEqual(resume_main(["--config", str(cp), "--input", str(INPUT), "--previous", str(saved), "--output", str(output)]), 0)
             result = json.loads(output.read_text(encoding="utf-8"))
-            self.assertEqual(sum(r.get("reused", False) for r in result["review_results"]), 7)
+            self.assertEqual(sum(r.get("reused", False) for r in result["review_results"]), 0)
             self.assertEqual(len(result["llm_calls"]), 1)
-            self.assertEqual(len(result["previous_llm_calls"]), 8)
+            self.assertEqual(len(result["previous_llm_calls"]), 1)
             self.assertIn("resumed_from_sha256", result["metadata"])
 
 
 class UnifiedRunResumeTests(unittest.TestCase):
-    def test_run_resume_reuses_reviews_and_runs_batch_only(self):
+    def test_run_resume_regenerates_incomplete_window_once(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             cfg = config().model_copy(update={"version": 2, "batch_analysis": True, "aggregate_profile": False})
@@ -719,7 +744,7 @@ class UnifiedRunResumeTests(unittest.TestCase):
             with patch("ai.analysis.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
                 self.assertEqual(main(["--config", str(cp), "--input", str(INPUT), "--resume", str(saved), "--output", str(out)]), 0)
             result = json.loads(out.read_text(encoding="utf-8"))
-            self.assertEqual(sum(r.get("reused", False) for r in result["review_results"]), 7)
+            self.assertEqual(sum(r.get("reused", False) for r in result["review_results"]), 0)
             self.assertEqual(len(result["llm_calls"]), 1)
             self.assertIn("previous_metadata", result)
             with patch("ai.analysis.run.JSONClient") as client, redirect_stdout(io.StringIO()):

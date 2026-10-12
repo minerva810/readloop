@@ -1,4 +1,4 @@
-"""Reuse validated reviews from a saved run and regenerate missing stages."""
+"""Reuse complete validated windows; regenerate incomplete windows in one call."""
 import argparse
 from pathlib import Path
 from .run import digest

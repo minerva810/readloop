@@ -4,22 +4,23 @@ REST API 실행 및 백엔드 연동: [AI API 문서](ai/api/README.md).
 
 같은 사용자의 독후감 7개 또는 독립적인 리뷰 데이터셋을 LLM으로 분석하고, 여러 모델의 성능을 동일한 데이터로 비교합니다.
 Ollama 로컬 서버와 Chat Completions 호환 유료 API를 지원합니다. 모델명과 주소는 설정 파일에서 지정합니다.
-현재 모델은 미정이며, 설정 파일의 `REPLACE_WITH_*` 값을 실제 모델로 바꿔야 합니다.
+기본 모델은 Qwen3 8B입니다. 템플릿 설정의 `REPLACE_WITH_*` 값은 실제 모델로 바꿔야 합니다.
 
 ## 분석 흐름
 
 ```text
 동일 사용자 독후감 7개
-  → 독후감별 LLM 분석 7회
-    Lv.1 Sentiment / Lv.2 Emotion / Lv.3 Aspect / Lv.4 Reader Response
-  → 선택적으로 취향 프로필 집계 1회
+  + 기존 프로필(선택)
+  → LLM 1회 호출
+    독후감별 Lv.1~Lv.4 분석·요약 7개 + 세트 취향 집계 + 프로필 생성·갱신
   → 모델별 결과 JSONL 저장
   → 정답과 비교: 품질 + 실패율 + 시간 + 토큰 사용량
 ```
 
-한 설정의 모델이 개별 분석과 집계를 모두 담당합니다. 모든 모델에 본문만 전달하며 제목·저자·별점·페이지는 분석 입력에서 제외합니다.
+한 설정의 모델이 7개 본문을 동시에 읽고 분석·집계·프로필을 같은 응답에서 반환합니다.
+평점은 `input_policy`에 따라 참고하고, 제목·저자·페이지는 모델 입력에서 제외합니다.
 프롬프트 언어와 입력 데이터도 같게 두면 모델 교체에 따른 차이를 비교할 수 있습니다.
-`aggregate_profile: false`로 설정하면 개별 분석만 실행합니다. 모델의 Lv.1~Lv.4 성능 비교에 먼저 사용할 수 있습니다.
+window 모드는 기존 플래그와 관계없이 세 결과를 모두 생성합니다. 상세 실행·갱신 방법은 [분석 문서](ai/analysis/README.md)를 참고하세요.
 
 ## 구조와 파일
 
@@ -135,10 +136,10 @@ python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/c
 | `llm.response_format` | 기본 `prompt`: 공통 스키마 지침 + 로컬 검증. `json_schema`: 서버에도 스키마 전달 |
 | `llm.context_length` | Ollama의 `num_ctx`, 선택 사항 |
 | `prompt_language` | `ko` 또는 `en` |
-| `input_policy` | 현재 `review_only` 고정 |
-| `aggregate_profile` | true이면 취향 집계, false이면 개별 분석만 실행 |
+| `input_policy` | `review_only` 또는 평점을 참고하는 `review_rating` |
+| `aggregate_profile` | 과거 출력 형식 호환용. window는 항상 집계·프로필 생성 |
 
-기본 출력 방식은 두 provider 모두 `prompt`로 맞췄습니다. `json_schema`는 선택한 서버·모델이 해당 기능을 지원할 때 사용하세요.
+Ollama 모델 설정은 `json_schema`를 사용합니다. 서버·모델이 해당 기능을 지원해야 합니다.
 모든 유료 API가 Chat Completions 프로토콜이나 동일한 생성 옵션을 지원하는 것은 아닙니다.
 모델의 컨텍스트 크기, 서버의 입력 잘림 동작, 양자화·하드웨어 조건은 별도로 확인하고 실험 기록에 남기세요.
 
@@ -162,11 +163,11 @@ python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/c
 
 각 결과 줄에는 다음이 저장됩니다.
 
-- `review_results`: 각 독후감의 성공 결과 또는 오류. 일부 실패해도 나머지 분석을 보존합니다.
-- `profile_status`: `ok`, `error`, `skipped`. 집계 실패가 개별 분석을 지우지 않습니다.
-- `output`: 7개 분석과 집계가 모두 성공했을 때의 서비스 출력.
+- `review_results`: 각 독후감의 분석. window 출력 검증 실패 시 7개 모두 오류로 기록합니다.
+- `batch_status`, `profile_status`: window 성공은 `ok`, 실패는 `error`. 독립 리뷰 모드는 프로필을 생략합니다.
+- `output`: 한 번의 호출로 생성한 7개 분석, `batch_summary`, `profile`.
 - `metadata`: 모델·설정, 입력·소스·프롬프트 해시, 실행 시각, Python·패키지 버전.
-- `llm_calls`: 호출 단계·review_id, 응답 모델명, 원시 출력, 종료 사유, 토큰 사용량·시간.
+- `llm_calls`: window 신규 분석은 1개 호출. 응답 모델명, 원시 출력, 종료 사유, 토큰 사용량·시간.
 
 평가 정답 JSONL은 `user_id`, `window_id`, `review_analyses` 7개로 구성합니다. 각 분석에 `review_id`, `sentiment`, `emotions`, `aspects`, `reader_responses`가 필요합니다.
 `preference_profile`은 평가 정답에서 생략할 수 있습니다. 정답은 모델 출력을 그대로 복사하지 말고 정의된 기준에 따라 별도로 작성해야 합니다.
@@ -201,7 +202,7 @@ Macro-F1은 해당 taxonomy의 모든 클래스를 포함하고 분모가 0인 �
 - Emotion은 독자의 감정입니다. 등장인물의 감정을 독자에게 자동 부여하지 않습니다.
 - Aspect와 Reader Response의 근거는 원문에 있는 연속된 구절이어야 합니다. 원문에 있다는 사실만으로 해석이 옳다고 보장되지는 않습니다.
 - `preferred_aspects`와 `disliked_aspects`는 작품 요소나 독서 경험에 대한 선호 근거가 필요합니다. Aspect sentiment를 기계적으로 변환하지 않습니다.
-- 집계는 이번 7개 기록의 경향이며, 과거 프로필을 갱신하는 구현은 아닙니다.
+- `batch_summary`는 이번 7개 기록의 경향입니다. `profile`은 입력의 `existing_profile`을 통합해 생성·갱신합니다.
 
 Ollama 요청 형식 참고: https://docs.ollama.com/api/chat
 

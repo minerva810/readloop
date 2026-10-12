@@ -32,7 +32,8 @@ def prediction_version(rows):
 
 def prepare(gold_rows, prediction_rows):
     schemas = get_schemas(prediction_version(prediction_rows))
-    if prediction_rows[0].get("metadata", {}).get("config", {}).get("batch_analysis", False):
+    if (prediction_rows[0].get("execution_mode") == "window_once"
+            or prediction_rows[0].get("metadata", {}).get("config", {}).get("batch_analysis", False)):
         # Classification gold may omit summaries; predicted summary is retained but not scored.
         ReviewAnalysis = create_model("EvaluationReviewAnalysis", __base__=schemas.ReviewAnalysis,
                                       summary=(str | None, None))
@@ -121,6 +122,7 @@ def comparison_conditions(rows):
         signature = {key: meta[key] for key in required}
         signature["version"] = config.get("version", 1)
         signature["input_format"] = meta.get("input_format", "windows")
+        signature["execution_mode"] = meta.get("execution_mode", row.get("execution_mode", "legacy"))
         signature.update({key: config.get(key) for key in ("input_policy", "prompt_language", "aggregate_profile", "batch_analysis", "max_retries")})
         signature.update({key: llm.get(key) for key in ("temperature", "max_tokens", "token_limit_field", "response_format", "context_length", "timeout_seconds")})
         signatures.append(signature)

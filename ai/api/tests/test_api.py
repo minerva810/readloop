@@ -75,7 +75,8 @@ class APITests(unittest.TestCase):
             self.assertEqual(len(body["review_analyses"]), 7)
             self.assertEqual(body["profile"]["user_id"], "u1")
             self.assertEqual(len(self.clients[-1].calls), 1)
-            self.assertEqual(self.clients[-1].calls[0]["reviews"], self.batch["reviews"])
+            self.assertEqual(self.clients[-1].calls[0]["reviews"],
+                             [{k: v for k, v in review.items() if k != "book_id"} for review in self.batch["reviews"]])
             self.assertEqual(self.clients[-1].calls[-1]["existing_profile"], existing["summary"] if existing else None)
 
     def test_validation_before_inference(self):
@@ -176,6 +177,23 @@ class APITests(unittest.TestCase):
         response = self.http.get("/openapi.json")
         self.assertEqual(response.status_code, 200)
         self.assertIn("/v1/profiles/generate", response.json()["paths"])
+
+
+    def test_api_and_cli_share_the_same_inference_schema_and_payload(self):
+        from ai.analysis.tests.test_analysis import FakeClient, window
+        from ai.analysis.scripts import AnalysisPipeline
+        from fastapi.testclient import TestClient
+        source = window()
+        cli = FakeClient()
+        result = AnalysisPipeline(cli, version=2, input_policy="review_rating").analyze(source)
+        api = FakeClient()
+        http = TestClient(create_app(client_factory=lambda config: api))
+        response = http.post("/v1/profiles/generate", json={"user_id": source.user_id,
+            "reviews": [{"review_id": r.review_id, "review": r.review, "rating": r.rating} for r in source.reviews]})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(cli.calls, api.calls)
+        self.assertEqual(response.json()["batch_summary"], result["batch_summary"])
+        self.assertEqual(response.json()["profile"], result["profile"])
 
 
 if __name__ == "__main__":

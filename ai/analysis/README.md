@@ -1,369 +1,153 @@
-## Prepare profile input with Python
+# ReadLoop AI 분석
 
-PowerShell? JSON? ??? ?? ?? ?? ???? ??? ??? ?? ? ????. ?? ??? ????.
+동일 사용자의 독후감 **7개 전체를 모델에 한 번에 전달**합니다. 한 번의 응답에서 다음을 함께 생성합니다.
 
-```powershell
-python -m ai.analysis.prepare_profile_input --input ai/analysis/runs/llama3.1-8b/analysis_01.jsonl --output ai/analysis/runs/llama3.1-8b/profile_input_01.json
-python -m ai.analysis.profile_summary --config ai/analysis/configs/llama3.1-8b.json --input ai/analysis/runs/llama3.1-8b/profile_input_01.json --output ai/analysis/runs/llama3.1-8b/profile_01.json
-```
+1. 독후감 7개의 구조화된 분석과 개별 요약
+2. 이번 세트 전체의 취향 집계 `batch_summary`
+3. 사용자 프로필 생성·갱신 `profile`
 
-?? ??? `existing_profile: null`???. ?? ? `--existing-profile ?????.json`? ?????.
-??? ?? ?? ?? ?? ?? `{ "user_id": "...", "summary": "..." }` ??? ????.
-?? window? ?? ??? `--user-id U0001 --window-id W0001`? ? ??? ?????.
-Batch Summary ??, ?? ???, ?? metadata? ?? ?? ??? ?? ???? ?????.
-?? ??? ??? config? ??? ?????. ?? ?? ??? ???? ????.
+`window=7`은 모델이 한 번에 읽는 독후감 수입니다. CLI의 `AnalysisPipeline`과 REST API는
+`window_analyzer.py`의 `WindowAnalyzer`를 함께 사용합니다. window 요청은 검증 실패를 포함해
+모델을 정확히 1회 호출하며 자동 재시도하지 않습니다.
 
-## Four-model comparison
+## 설치와 실행
 
-`gemma4-e4b.json` (`gemma4:e4b`)? `gemma3-12b.json` (`gemma3:12b`)? ??????.
-Llama/Qwen? ???? Ollama, taxonomy v2, ??? ????, ??+??, Batch Analysis,
-temperature 0, ?? ?? 4096, context_length 8192, timeout 120?, JSON Schema, ?? ??? 2?? ?????.
-?? ??? ?? ??? ????. Ollama ??? ?? ??? ??? ???? ??? ???.
+Python 3.11 이상, Ollama와 사용할 모델이 필요합니다. 저장소 루트에서 실행하세요.
 
 ```powershell
-python -m ai.analysis.run --config ai/analysis/configs/llama3.1-8b.json ai/analysis/configs/qwen3-8b.json ai/analysis/configs/gemma4-e4b.json ai/analysis/configs/gemma3-12b.json --input ai/analysis/data/samples/input_example.jsonl --output-dir ai/analysis/runs/four-models-01
-python -m ai.analysis.scripts.04_evaluate --gold path/to/gold.jsonl --predictions ai/analysis/runs/four-models-01/llama3-1-8b.jsonl ai/analysis/runs/four-models-01/qwen3-8b.jsonl ai/analysis/runs/four-models-01/gemma4-e4b.jsonl ai/analysis/runs/four-models-01/gemma3-12b.jsonl --output ai/analysis/runs/four-models-01/comparison.json
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r ai/analysis/requirements.txt
+ollama pull qwen3:8b
+# Ollama가 실행 중이 아니면 다른 터미널에서 ollama serve
+.venv/Scripts/python.exe -m ai.analysis.run --config ai/analysis/configs/qwen3-8b.json --input ai/analysis/data/samples/input_example.jsonl --output ai/analysis/runs/window-001.jsonl
 ```
 
-`path/to/gold.jsonl`? ?? ??? ?? ??? ??? ?? ??? ?????.
-?? ??? ?? Lv.1~Lv.4 ???? ?? ?? ??? ???? ???? ????.
-?? ??, `--resume`, ??? ??? ??? Gemma config? ??? ?? ???? ??? ? ????.
-?? ??????? ??? ??? ?? ? ??? ?? ???? ?? ?????.
-`--validate-only`? ??? ???? ?? ?? ?? ??? ???? ????.
+입력·설정만 검증하려면 `--validate-only`를 추가합니다. 이 경우 모델 호출과 결과 파일 생성은 없습니다.
+기존 출력 파일은 덮어쓰지 않으므로 실행마다 다른 출력 경로를 사용합니다.
+백엔드 REST 연동은 [API 문서](../api/README.md)를 참고하세요.
 
-?? ??? ?? ?? `python -m ai.analysis.run`? ?????.
-??? ?? ??? ?????? `--resume ????.jsonl`? ???? `--output`? ? ??? ?????.
-`--resume`? ?? ?? config? windows ??? ?????. `--validate-only`? ?? ???? ?? ??? ?????.
-`retry.py`? ?? ?? ?????. ?? `resume` ??? ????? ?? ??? ??? `run`?? ?????.
+## Window 입력 JSONL
 
-## Validation retries and saved-run recovery
+한 줄에 사용자 한 명의 window JSON 객체를 전달합니다.
 
-?? config? `max_retries: 2`?? Ollama?? `response_format: "json_schema"`? ?????.
-?? ??? ?? ?? ?? ? ?? 2? ?? JSON? ?? ?????. `max_retries: 0`? ???? ???.
-JSON?enum?????? ?? ?? ??? ??? ?????, ??? ?? ????? ??? ???? ????.
-HTTP ????? ???? ?? ????? ????. ?? ?? ??? ?? ???? ????.
-? ??? ?? ??, `attempt`, ??, ?? ??, ??? ?? ???? ?????.
+| 필드 | 형식 |
+| --- | --- |
+| `user_id` | 사용자 ID 문자열 |
+| `window_id` | 세트 ID 문자열 |
+| `reviews` | 정확히 7개 독후감 객체 |
+| `existing_profile` | 최초 생성은 생략 또는 null. 갱신은 `{user_id, summary}` |
 
-```powershell
-python -m ai.analysis.run --config ai/analysis/configs/llama3.1-8b.json --input ai/analysis/data/samples/input_example.jsonl --resume ai/analysis/runs/llama3.1-8b/taxonomy2_preferences_01.jsonl --output ai/analysis/runs/llama3.1-8b/taxonomy2_preferences_retry_01.jsonl
-python -m ai.analysis.run --config ai/analysis/configs/qwen3-8b.json --input ai/analysis/data/samples/input_example.jsonl --resume ai/analysis/runs/qwen3-8b/taxonomy2_preferences_01.jsonl --output ai/analysis/runs/qwen3-8b/taxonomy2_preferences_retry_01.jsonl
-```
+각 독후감 객체에는 `review_id`, `title`, `author`, `page_range: {start, end}`, `date: "YYYY-MM-DD"`,
+`rating`(1–5), `review`를 전달합니다. 선택 필드는 `user_id`, `book_id`입니다.
+입력 예시는 `data/samples/input_example.jsonl`을 참고하세요.
 
-??? ??? ?? ?? ???????window?review ID????taxonomy??? ??? ?????.
-??? ?? ??? ?? ???? ???? ?????, ????? ? ??? ???? ?? ??? ?????.
-7?? ?? ???? Batch Summary? ????, ??? ?? Batch Summary? ?? ??? ???? ? ??? ??? ?????.
-?? ??? ???? ? ??? ?????. ??? ??? `reused: true`, ?? ??????? ??? `previous_metadata`,
-?? ?? ??? `previous_llm_calls`? ?????. `llm_calls`? ?? ??? ?? ???? ?? ??? ??? ?????.
-?? ??? ????? ????? ??? ??? ? ???? ?? ?? ???? ? ?? ??? ?????.
-
-???? element ?? PERSON_CHARACTER ?? ?? ??? ?? ??? ?????.
-?? ?? ??? `aspects.0.evidence` ? ??? ??? ?????.
-Batch Summary? `preferred_emotions`? ?? ?? `emotions`? ?? ???? ????. ?? ??? ?? ??? ??? ????.
-??? ???? ???? ??? ????? ?? ????? ????. ?? ?? ??? ??? ?? ??? ?????.
-
-?? ??? ??? Lv.1~Lv.4 ?? ?? ?? ??? ?????. ?? ?? ??? ????.
-
-| ?? | ?? | ?? ?? |
-| --- | --- | --- |
-| `preferred_elements` | ??? ???? ?? ????? ?? | `{ "element": "??? ?? ??", "evidence": "??? ?? ??? ???" }` |
-| `disliked_elements` | ??? ???? ?? ????? ?? | `{ "element": "?? ??", "evidence": "??? ?? ?? ????" }` |
-| `preferred_themes` | ?? ??? ??? ?? | `{ "theme": "???", "evidence": "???? ???? ???? ??" }` |
-
-? ??? ?? ??? ?????. ?? evidence? ?? ???? ??? ?? ????? ??, ?? ?? ?? ??? ????.
-??? ?? ??? `[]`? ?????. ?? ??, ??, ?? ??, ?????? ?? ????? ??? ???? ????.
-? ?? ???? ? ??? ?????. ?? ??? ?? ???? ??? ???? ? ??? ????.
-Batch Summary? ? ??? ??? ?? ???? ?? `preferred_aspects`, `disliked_aspects`, `preferred_topics`? ?????.
-?? ?? ??? Lv.1~Lv.4? ??????. ?? ??? ??? ???? ?? ????? ??? ?????.
-
-# Batch Analysis / Profile Summary
-
-?? ?? config? `batch_analysis: true`, `aggregate_profile: false`???.
-
-| ?? | ?? | ?? | ?? ?? |
-| --- | --- | --- | --- |
-| Batch Analysis | ?? ???? ?? ??? 7? | ? ???? Lv.1~Lv.4 ??? ??? `summary`, `batch_summary` | ?? ??? 7?? ????? ? |
-| Profile Summary | ?? ??? + ?? Batch Summary | ??? ??? ?? ?? | ??? ?? ? |
-
-Batch Analysis? ?? ????? 7?? Batch Summary 1?, ? 8?? ?? ?????.
-Profile Summary? ?? 1? ????, ?? ???? ?? ???? ????.
-?? ???? ??? `existing_profile: null`? ?? ???? ?????.
-
-```powershell
-python -m ai.analysis.run --config ai/analysis/configs/llama3.1-8b.json --input ai/analysis/data/samples/input_example.jsonl --output ai/analysis/runs/batch-001.jsonl
-python -m ai.analysis.profile_summary --config ai/analysis/configs/llama3.1-8b.json --input path/to/profile-update.json --output ai/analysis/runs/profile-001.json
-```
-
-`profile-update.json`? ??? ??? ????. `batch_summary`? ??? Batch Analysis ??? ?? ??? ????.
+기존 프로필이 있다면 **같은 입력 window**에 다음 필드를 넣습니다. 별도 프로필 생성 호출은 필요 없습니다.
 
 ```json
-{
+"existing_profile": {
   "user_id": "U0001",
-  "existing_profile": {
-    "user_id": "U0001",
-    "summary": "?? ??? ?? ??"
-  },
-  "batch_summary": {
-    "preferred_aspects": [],
-    "disliked_aspects": [],
-    "preferred_topics": [],
-    "preferred_emotions": [],
-    "summary": "?? 7? ??? ??? ??"
-  }
+  "summary": "인물의 성장과 섬세한 문장 표현을 선호하는 독자이다."
 }
 ```
 
-??? ?? ??? `profile` ??? ?? ??? `existing_profile`? ?????.
-?? ???? ??? ID? ??? ?? ?? ?????. ??? ????? ? ??? ???? ??? ?????.
-??? ???? ?? metadata? ?? ??? ?????. `--validate-only`? ??? ??? ? ????.
+`existing_profile.user_id`는 해당 window의 `user_id`와 같아야 합니다. 기존 프로필의 근거 있는
+취향을 유지하고 이번 7개 기록을 통합하도록 모델에 지시합니다. 기존 프로필이 없으면 이번 세트로
+최초 프로필을 생성합니다. 여러 window를 실행할 때 기존 프로필을 각 입력에 명시적으로 전달해야 하며,
+서버가 다른 window의 프로필을 자동으로 연결하지는 않습니다.
 
-? ???? ?? ??? CLI ?????? ?????. DB?? ?? ??? 7?? ?? ???? ?????,
-???? DB? ???? ???????? ??? ???? ????. ???? ?? ???? ?? ??? 7? ??,
-?? Batch Summary? ???? ?? ???? ??? ???? ???.
+window 안에서 독후감 ID가 중복되면 거부하며, 입력 파일에서 같은 사용자의 독후감을 여러 window에
+재사용할 수 없습니다. 모델에는 독후감 ID, 원문, 설정에 따른 평점과 기존 프로필 요약을 전달합니다.
+책 제목이나 저자 정보로 외부 지식을 추가하지 않습니다.
 
-?? ?? ?? ? Batch Summary? ?????. Batch Summary ?? ? ??? ?? ?????? ?????.
-`batch_status`? `ok`, `error`, `skipped`?? ??? ??? ?? ???? ?????.
-?? ????? ?? `summary`? ????? ?? ?? Lv.1~Lv.4 ??? ?????. ?? ??? ?? ?? ??? ?????.
-?? ?? ??(`--input-format reviews`)? Batch Analysis? ??? ??? ???.
-`batch_analysis: false`? ?? ?? ??, `aggregate_profile: true`? ?? 7? ?? ?? ?? ?????.
-? ??? true?? ? Batch Analysis? ???? ?? ???? ???? ???? ????.
+## 결과 JSONL
 
-?? ??? ?? ?? ??? ??? ?? ??? ?????.
+각 window 결과에는 사용자·window ID, 메타데이터, 처리 상태와 다음 필드가 있습니다.
 
-# ReadLoop LLM-only analysis
+| 필드 | 내용 |
+| --- | --- |
+| `execution_mode` | `window_once` |
+| `review_results` | 입력 순서의 7개 분석 결과. 각 결과는 `review_id`, `status`, `analysis` 포함 |
+| `batch_summary` | 이번 7개에서 관찰한 취향: 선호·비선호 요소, 주제, 선호 감정, 요약 |
+| `profile` | 사용자 누적 프로필 `{user_id, summary}` |
+| `output` | 사용자·window ID, `review_analyses`, `batch_summary`, `profile` |
+| `batch_status`, `profile_status` | 성공 시 모두 `ok`, 추론 실패 시 모두 `error` |
+| `llm_calls` | 신규 추론은 1개 호출 기록. 완료 window 재사용은 0개 |
+| `window_input_sha256` | 입력·기존 프로필·프롬프트·스키마·모델 설정의 재사용 검증용 해시 |
 
-프로젝트 경로: `C:\Users\kaebi\lab\readloop`.
+각 분석의 `analysis`는 감성 `sentiment`, 감정 `emotions`, 평가 요소 `aspects`, 독자 반응
+`reader_responses`, `preferred_elements`, `disliked_elements`, `preferred_themes`, 개별 `summary`를 포함합니다.
+근거 `evidence`는 반드시 **그 독후감의 원문**에 포함된 연속 문자열이어야 합니다. 다른 독후감의
+근거가 섞이거나 반환 ID 순서가 다르면 전체 window를 실패로 처리합니다.
 
-같은 사용자의 독후감 7개 또는 독립적인 리뷰 데이터셋을 LLM으로 분석하고, 여러 모델의 성능을 동일한 데이터로 비교합니다.
-Ollama 로컬 서버와 Chat Completions 호환 유료 API를 지원합니다. 모델명과 주소는 설정 파일에서 지정합니다.
-현재 모델은 미정이며, 설정 파일의 `REPLACE_WITH_*` 값을 실제 모델로 바꿔야 합니다.
+모델 실패, 출력 잘림, 스키마 위반 또는 근거 검증 실패 시 부분 결과를 저장하지 않습니다.
+7개의 `review_results`를 모두 오류 상태로 기록하며, 성공한 `output`·프로필·집계는 반환하지 않습니다.
+파일 자체에는 실패 원인과 호출 기록이 남으므로 로그 접근은 운영 환경에 맞게 관리합니다.
 
-## 분석 흐름
+## 모델 설정
 
-```text
-동일 사용자 독후감 7개
-  → 독후감별 LLM 분석 7회
-    Lv.1 Sentiment / Lv.2 Emotion / Lv.3 Aspect / Lv.4 Reader Response
-  → 선택적으로 취향 프로필 집계 1회
-  → 모델별 결과 JSONL 저장
-  → 정답과 비교: 품질 + 실패율 + 시간 + 토큰 사용량
-```
-
-한 설정의 모델이 개별 분석과 집계를 모두 담당합니다. 모든 모델에 본문만 전달하며 제목·저자·별점·페이지는 분석 입력에서 제외합니다.
-프롬프트 언어와 입력 데이터도 같게 두면 모델 교체에 따른 차이를 비교할 수 있습니다.
-`aggregate_profile: false`로 설정하면 개별 분석만 실행합니다. 모델의 Lv.1~Lv.4 성능 비교에 먼저 사용할 수 있습니다.
-
-## 구조와 파일
-
-```text
-analysis/
-├── clients/
-│   ├── __init__.py
-│   └── json_client.py          # Ollama / Chat Completions 요청·응답 처리
-├── configs/
-│   ├── ollama.json             # 로컬 모델 설정 템플릿
-│   └── api.json                # 유료 API 설정 템플릿
-├── scripts/
-│   ├── __init__.py            # Imports for numbered modules
-│   ├── 01_analysis.py         # Review analysis and orchestration
-│   ├── 02_aggregate.py        # Optional preference aggregation
-│   ├── 03_metrics.py          # Metric calculations
-│   └── 04_evaluate.py         # Model comparison CLI
-├── schemas/
-│   ├── common.py              # 공통 검증 설정
-│   ├── input_schema.py        # 사용자별 7개 묶음, 독서 범위 등 입력 검증
-│   ├── output_schema.py       # 개별 결과, 프로필, 평가 정답 형식
-│   ├── taxonomy_v1.py         # 사용자 정의 원본 유지
-│   └── examples/              # 기존 문서용 예시 원본 유지
-├── prompts/
-│   ├── simple_ko.txt          # 개별 분석 한국어 지침
-│   ├── simple_en.txt          # 개별 분석 영어 지침
-│   ├── aggregate_ko.txt       # 프로필 집계 한국어 지침
-│   └── aggregate_en.txt       # 프로필 집계 영어 지침
-├── data/samples/
-│   └── llm_windows.jsonl      # 현재 입력 스키마의 합성 실행 샘플
-├── tests/test_analysis.py     # 모델·API 호출 없는 자동 테스트
-├── analyzer.py               # 공통 프롬프트, 출력 스키마, 원문 근거 검증
-├── config.py                 # 모델별 실험 설정 검증
-├── io.py                     # JSONL 읽기, window·기록 ID 확인
-├── run.py                    # 단일·다중 모델 실행 CLI
-├── requirements.txt
-└── README.md
-```
-
-서버 호출 코드는 `clients/`에 있습니다.
-향후 fine-tuning은 `training/fine_tuning_base.py` 등 별도 파일로 추가하고, 기존 실험 코드는 유지합니다. 학습 코드는 아직  존재하지 않습니다.
-다른 프로토콜의 유료 API나 직접 로컬 가중치를 로딩하는 추론은 `clients/`에 별도 어댑터를 추가해야 합니다.
-
-## 입력 규칙
-
-JSONL 한 줄에 하나의 window를 저장합니다.
-
-- 상위 필드: `user_id`, `window_id`, `reviews` 정확히 7개.
-- 각 독후감 필수 필드: `review_id`, `title`, `author`, `page_range: {start, end}`, `date`, `rating`, `review`.
-- 선택 필드: `book_id`, `user_id`. 독후감에 user_id가 있으면 상위 사용자와 일치해야 합니다.
-- 개별 user_id를 생략한 경우 호출자가 7개 기록의 소유자를 보장해야 합니다. 다른 사용자의 기록을 임의로 묶지 않습니다.
-- 같은 책을 같은 날 여러 번 읽고 쓴 독후감은 서로 다른 review_id이면 모두 허용합니다. 페이지 구간 중복도 금지하지 않습니다.
-- 중복 검사는 기록 ID의 재사용에만 적용합니다. 하나의 입력 파일에서 동일 사용자·동일 review_id를 두 window에 넣지 않습니다.
-- 전달된 순서를 유지합니다. 자동 시간 정렬이나 window 구성은 하지 않습니다.
-- 모든 모델은 동일하게 앞뒤 공백을 제거한 본문만 받습니다. 본문을 자동 요약하거나 자르지 않습니다.
-
-기존 `schemas/examples/`는 JSON 형식 및 현재 스키마와 맞지 않는 문서용 초안이므로 그대로 보존했습니다.
-기존 `data/samples/windows.jsonl`도 현재의 필수 메타데이터가 없으므로 실행에는 새 `llm_windows.jsonl`을 사용하세요.
-`amazon_books_50words_500.jsonl`, `amazon_books_100words_500.jsonl`, `book_sample_10.csv`, `data_readme.md`는 원본 그대로 유지했습니다.
-사용자 식별 정보 없이 서로 다른 리뷰를 같은 사용자 window로 묶으면 안 됩니다.
-합성 샘플은 실행 검증용이며, 모델 성능을 평가할 정답 데이터가 아닙니다.
-
-### 추가된 샘플 데이터 사용
-
-Amazon JSONL의 `text`를 독립적인 리뷰 본문으로 읽는 `--input-format reviews` 모드를 제공합니다.
-`review` 필드도 사용할 수 있으며, `review_id`가 없으면 입력 순서에 따라 `row-000001`부터 부여합니다.
-ID는 같은 파일 순서에서 동일하며, 결과에는 원본 파일 해시가 기록됩니다.
-Amazon의 title은 리뷰 제목이므로 책 제목으로 해석하지 않습니다. rating도 모델 입력이나 sentiment 정답으로 자동 변환하지 않습니다.
-이 모드는 사용자 ID를 만들거나 7개씩 임의로 묶지 않으며, `aggregate_profile` 설정과 관계없이 프로필 집계를 끕니다.
-단일 리뷰 추론만 수행하므로 리뷰 500개 × 모델 2개이면 총 1,000회의 분석 요청이 발생합니다.
-CSV는 도서 메타데이터이며, 독후감 분석 입력으로 자동 변환하지 않습니다.
-
-```powershell
-python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/configs/api.json --input ai/analysis/data/samples/amazon_books_50words_500.jsonl --input-format reviews --validate-only
-
-# 실제 실행: 먼저 설정 파일의 모델명·주소·API 키 환경변수를 준비하세요.
-python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/configs/api.json --input ai/analysis/data/samples/amazon_books_50words_500.jsonl --input-format reviews --output-dir ai/analysis/runs/amazon-50words-001
-```
-
-영어 리뷰를 영어 지침으로 비교하려면 모든 모델 설정에서 `prompt_language`를 `en`으로 맞추세요.
-
-## 설치 및 검증
-
-Python 3.10 이상에서 저장소 루트를 기준으로 실행합니다. 로컬 Python에는 Pydantic만 필요합니다.
-Ollama 서버와 모델 설치는 별도로 준비합니다.
-
-### Conda 환경 (Windows PowerShell)
-
-저장소 루트에서 다음 명령을 실행합니다. 환경 이름은 `readloop`입니다.
-
-```powershell
-cd ~/readloop
-conda create -n readloop python=3.11 -y
-conda activate readloop
-python -m pip install -r ai/analysis/requirements.txt
-python -m unittest discover -s ai/analysis/tests -v
-```
-
-이후 새 PowerShell 창에서는 먼저 `conda activate readloop`를 실행한 다음 분석 명령을 실행하세요.
-
-```powershell
-python -m unittest discover -s ai/analysis/tests -v
-python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/configs/api.json --input ai/analysis/data/samples/llm_windows.jsonl --validate-only
-```
-
-`--validate-only`는 API 키, 서버 연결, 실제 모델 존재 여부를 확인하지 않습니다. 과금 요청이나 모델 다운로드도 하지 않습니다.
-
-## 모델별 설정
-
-설정 파일을 모델 수만큼 복사하고 각 `name`을 고유하게 지정합니다. 파일명은 자유지만 결과 파일은 `<name>.jsonl`로 저장됩니다.
+`configs/qwen3-8b.json`의 기본 모델은 `qwen3:8b`입니다. Llama, Gemma 비교 설정도 제공합니다.
+Ollama와 Chat Completions 호환 provider를 지원합니다.
 
 | 설정 | 의미 |
 | --- | --- |
-| `version` | taxonomy ?? ??: `1` ? `taxonomy_v1.py`, `2` ? `taxonomy_v2.py`. ?? ? ?? ??? ?? 1. ?? ?? ??? 2 |
-| `name` | 실험 식별자. 영문·숫자·하이픈·밑줄 사용, 대소문자만 다른 이름도 중복으로 취급 |
-| `llm.provider` | `ollama` 또는 `chat_completions` |
-| `llm.endpoint` | 전체 요청 주소. Ollama 예: `http://localhost:11434/api/chat` |
-| `llm.model` | 설치된 로컬 모델 태그 또는 API 모델 ID |
-| `llm.api_key_env` | 키를 읽을 환경변수 이름. 키 값 자체를 파일에 넣지 않음 |
-| `llm.temperature` | 기본 0. 해당 파라미터를 받지 않는 모델은 null로 생략 |
-| `llm.max_tokens` | 출력 한도. 모델별 tokenizer가 다르므로 같은 숫자가 같은 글자 수는 아님 |
-| `llm.token_limit_field` | API가 요구하는 `max_tokens` 또는 `max_completion_tokens` |
-| `llm.timeout_seconds` | 요청 제한 시간 |
-| `llm.response_format` | 기본 `prompt`: 공통 스키마 지침 + 로컬 검증. `json_schema`: 서버에도 스키마 전달 |
-| `llm.context_length` | Ollama의 `num_ctx`, 선택 사항 |
+| `version` | taxonomy 1 또는 2. 현재 모델 설정은 2 |
 | `prompt_language` | `ko` 또는 `en` |
-| `input_policy` | 현재 `review_only` 고정 |
-| `aggregate_profile` | true이면 취향 집계, false이면 개별 분석만 실행 |
+| `input_policy` | `review_only`: 평점 제외. `review_rating`: 평점 참고 |
+| `llm.model`, `llm.endpoint` | 모델명과 추론 HTTP 주소 |
+| `llm.response_format` | `json_schema` 또는 `prompt` |
+| `llm.max_tokens` | 전체 window 응답의 출력 한도. 기본 4096 |
+| `llm.context_length` | Ollama 컨텍스트 크기. 기본 8192 |
+| `llm.timeout_seconds` | 모델 호출 제한. 기본 120초 |
+| `max_retries` | 독립 리뷰 모드와 별도 유틸리티에만 적용. window 호출의 유효 값은 항상 0 |
+| `batch_analysis`, `aggregate_profile` | 과거 설정 호환용. window는 값과 관계없이 세 결과를 함께 생성 |
 
-기본 출력 방식은 두 provider 모두 `prompt`로 맞췄습니다. `json_schema`는 선택한 서버·모델이 해당 기능을 지원할 때 사용하세요.
-모든 유료 API가 Chat Completions 프로토콜이나 동일한 생성 옵션을 지원하는 것은 아닙니다.
-모델의 컨텍스트 크기, 서버의 입력 잘림 동작, 양자화·하드웨어 조건은 별도로 확인하고 실험 기록에 남기세요.
+`aggregate_profile: true`와 `batch_analysis: false` 조합에서는 과거 소비자를 위해 `output.preference_profile`에
+이번 세트의 구조화된 취향 집계도 포함합니다. 누적 자연어 프로필은 항상 별도 `profile`에 있습니다.
 
-## 실행
+7개 원문·스키마·응답이 모두 같은 모델 컨텍스트를 사용합니다. 긴 독후감이나 상세한 응답은 기본
+한도를 넘을 수 있으므로 실행 환경에 맞춰 컨텍스트·출력 한도·timeout을 조정하세요.
+출력이 잘리면 성공으로 처리하지 않고 실패를 기록합니다.
 
-모델마다 실행 명령을 따로 실행하고, 결과 파일도 서로 다른 경로에 저장할 수 있습니다. 모델 설정의 입력 조건을 동일하게 유지하고, 반드시 같은 입력 파일을 사용하세요.
-
-```powershell
-# Qwen 단독 실행
-python -m ai.analysis.run --config ai/analysis/configs/qwen3-8b.json --input ai/analysis/data/samples/llm_windows.jsonl --output ai/analysis/runs/qwen3-8b-001.jsonl
-
-# Llama 단독 실행
-python -m ai.analysis.run --config ai/analysis/configs/llama3.1-8b.json --input ai/analysis/data/samples/llm_windows.jsonl --output ai/analysis/runs/llama3.1-8b-001.jsonl
-```
-
-각 실행은 별도로 시작·종료되며 결과 파일을 덮어쓰지 않습니다. 동일한 샘플을 사용한 구조·호출 확인에는 위 명령을 쓸 수 있지만, 합성 샘플은 모델 품질의 정답 비교 자료가 아닙니다.
-오류가 발생한 모델·기록도 결과에 남기고 다음 기록·모델을 실행합니다. 오류가 하나라도 있으면 종료 코드는 1입니다.
-입력·설정 검증 오류와 파일 저장 오류는 실행을 중단합니다. 자동 재시도나 JSON 응답 보정은 하지 않습니다.
-
-## 결과와 비교
-
-각 결과 줄에는 다음이 저장됩니다.
-
-- `review_results`: 각 독후감의 성공 결과 또는 오류. 일부 실패해도 나머지 분석을 보존합니다.
-- `profile_status`: `ok`, `error`, `skipped`. 집계 실패가 개별 분석을 지우지 않습니다.
-- `output`: 7개 분석과 집계가 모두 성공했을 때의 서비스 출력.
-- `metadata`: 모델·설정, 입력·소스·프롬프트 해시, 실행 시각, Python·패키지 버전.
-- `llm_calls`: 호출 단계·review_id, 응답 모델명, 원시 출력, 종료 사유, 토큰 사용량·시간.
-
-평가 정답 JSONL은 `user_id`, `window_id`, `review_analyses` 7개로 구성합니다. 각 분석에 `review_id`, `sentiment`, `emotions`, `aspects`, `reader_responses`가 필요합니다.
-`preference_profile`은 평가 정답에서 생략할 수 있습니다. 정답은 모델 출력을 그대로 복사하지 말고 정의된 기준에 따라 별도로 작성해야 합니다.
-
-독립 리뷰 모드의 정답은 한 줄당 `unit: "review"`, `review_id`, `sentiment`, `emotions`, `aspects`, `reader_responses`를 갖는 JSON 객체입니다.
-추론 결과의 review_id와 맞춰 정답을 작성합니다. 이 경우 사용자·window ID와 취향 프로필은 필요하지 않습니다.
+## 재개 실행
 
 ```powershell
-python -m ai.analysis.scripts.04_evaluate --gold path/to/gold.jsonl --predictions ai/analysis/runs/qwen3-8b-001.jsonl ai/analysis/runs/llama3.1-8b-001.jsonl --output ai/analysis/runs/model-comparison-001.json
+.venv/Scripts/python.exe -m ai.analysis.run --config ai/analysis/configs/qwen3-8b.json --input ai/analysis/data/samples/input_example.jsonl --resume ai/analysis/runs/window-001.jsonl --output ai/analysis/runs/window-002.jsonl
 ```
 
-보고서에는 모델별 전체 성공 표본 점수와 **모든 모델이 공통으로 성공한 독후감의 점수**가 함께 나옵니다.
+현재 입력·기존 프로필·모델 설정과 일치하고 모든 결과가 검증되는 완료 window는 모델 호출 없이
+재사용합니다. 실패·부분 결과·과거 개별 호출 결과는 **7개 전체를 한 번의 호출로 재분석**합니다.
+개별 리뷰만 재사용하거나 집계만 따로 호출하지 않습니다. 재사용 검증을 통과하지 못해도 추론을
+여러 번 호출하지 않습니다. `previous_metadata`, `previous_llm_calls`로 이전 실행 정보를 보존합니다.
 
-- `paired_review_metrics`: 같은 독후감끼리의 모델 품질 비교에 사용합니다. 공통 성공 표본이 없으면 null입니다.
-- `review_failure_rate`: 실패를 제외해서 생길 수 있는 점수 편향을 확인합니다.
-- 감성 accuracy·macro-F1, 감정 micro/macro-F1·집합 일치율.
-- Aspect의 category+target, category+target+sentiment, 근거까지 포함한 exact-match P/R/F1.
-- Reader Response category micro/macro-F1와 category+evidence exact-match P/R/F1.
-- `record_failure_rate`: 실행 단위의 실패율. window 모드에서는 7개 묶음, reviews 모드에서는 개별 리뷰를 의미합니다.
-- 집계 실패 수, 호출 수, 실행 단위 평균·전체 시간(`mean_record_seconds`, `total_record_seconds`), 알려진 토큰 사용량과 사용량 누락 호출 수.
+`--resume`은 단일 모델의 windows 입력에서만 사용할 수 있습니다. 입력 파일 해시·사용자·window·독후감 ID,
+taxonomy, 모델과 주요 설정을 확인하며 다른 입력 파일을 사용하면 거부합니다.
 
-Macro-F1은 해당 taxonomy의 모든 클래스를 포함하고 분모가 0인 지표는 0입니다. Aspect·근거는 문자열 정확 일치이며 의미 유사도 평가는 아닙니다.
-취향 프로필의 의미적 품질은 자동 점수화하지 않습니다. 필요하면 별도 사람 평가를 수행합니다.
-서로 다른 입력 파일 해시는 비교를 거부합니다. 프롬프트·코드·생성 옵션이 다른 경우 `condition_differences`에 표시하므로 모델만의 효과로 해석하지 마세요.
-새 실행 결과 형식은 version 2이며 과거 혼합 baseline 결과 파일과 직접 비교하지 않습니다.
-시간은 서버 로딩·대기·네트워크를 포함할 수 있습니다. 여러 번 실행하고 실행 순서를 바꿔 측정하세요.
-토큰 수는 과금액이 아닙니다. provider별 캐시·추론 토큰·가격 정책을 반영해야 실제 비용을 계산할 수 있습니다.
+## 모델 비교와 평가
 
-## 분석 기준
+```powershell
+.venv/Scripts/python.exe -m ai.analysis.run --config ai/analysis/configs/llama3.1-8b.json ai/analysis/configs/qwen3-8b.json ai/analysis/configs/gemma4-e4b.json ai/analysis/configs/gemma3-12b.json --input ai/analysis/data/samples/input_example.jsonl --output-dir ai/analysis/runs/four-models-01
+.venv/Scripts/python.exe -m ai.analysis.scripts.04_evaluate --gold path/to/gold.jsonl --predictions ai/analysis/runs/four-models-01/llama3-1-8b.jsonl ai/analysis/runs/four-models-01/qwen3-8b.jsonl ai/analysis/runs/four-models-01/gemma4-e4b.jsonl ai/analysis/runs/four-models-01/gemma3-12b.jsonl --output ai/analysis/runs/four-models-01/comparison.json
+```
 
-- Sentiment는 책에 대한 평가입니다. 슬픔(Sadness)과 부정 평가(negative)는 독립적입니다.
-- Emotion은 독자의 감정입니다. 등장인물의 감정을 독자에게 자동 부여하지 않습니다.
-- Aspect와 Reader Response의 근거는 원문에 있는 연속된 구절이어야 합니다. 원문에 있다는 사실만으로 해석이 옳다고 보장되지는 않습니다.
-- `preferred_aspects`와 `disliked_aspects`는 작품 요소나 독서 경험에 대한 선호 근거가 필요합니다. Aspect sentiment를 기계적으로 변환하지 않습니다.
-- 집계는 이번 7개 기록의 경향이며, 과거 프로필을 갱신하는 구현은 아닙니다.
+정답 gold는 `user_id`, `window_id`, `review_analyses`를 포함합니다. 분류 평가 gold에는 `summary`와
+취향 필드를 생략할 수 있습니다. 분류 F1·정확도·근거 일치와 실패율·시간·토큰 사용량을 보고하며,
+자연어 프로필의 내용 품질을 자동 채점하지는 않습니다. 입력·프롬프트·코드·생성 조건의 차이도 표시합니다.
 
-Ollama 요청 형식 참고: https://docs.ollama.com/api/chat
+## 독립 리뷰 데이터셋과 기존 유틸리티
 
-## Numbered scripts
+`--input-format reviews`는 사용자 window가 없는 벤치마크용 별도 모드입니다. JSONL 각 줄의
+`review` 또는 `text`, 선택적인 `review_id`·`rating`을 읽고 리뷰별로 호출합니다. 이 모드에서는
+세트 취향 집계나 사용자 프로필을 생성하지 않습니다.
 
-01_analysis -> 02_aggregate (optional) -> 03_metrics -> 04_evaluate follows the processing stages.
-01-03 provide callable functions/classes, not independent command-line programs.
-Run analysis with `python -m ai.analysis.run ...` and evaluation with `python -m ai.analysis.scripts.04_evaluate ...`.
-`scripts/__init__.py` provides stable imports for the numbered modules.
+`prepare_profile_input.py`, `profile_summary.py`, `scripts/02_aggregate.py`는 과거 저장된 결과를
+다루는 별도 유틸리티로 유지합니다. 새 window 실행과 REST API는 이들을 후속 모델 호출에 사용하지 않습니다.
+`profile_summary`를 수동 실행하면 별도의 모델 호출이 발생합니다.
 
+## 테스트
 
-## Taxonomy version selection
-
-Set `"version": 2` at the top level of each model configuration to use `taxonomy_v2.py`.
-The selected version controls request schemas, local output validation, profile aggregation, and evaluation.
-`simple_ko.txt` and `simple_en.txt` describe v2; when version 1 is selected, the analyzer substitutes the v1 Aspect category list.
-Run metadata records the version. Evaluation reads it automatically (older metadata defaults to v1), and comparisons across different taxonomy versions are rejected.
-Gold labels must follow the same taxonomy as the prediction run. Version 2 accepts AUTHOR_STYLE and COGNITIVE_RESPONSE and rejects STYLE_EXPRESSION, AUTHOR_INTENT, STRUCTURE_PACING, and DIFFICULTY.
-
-
-Rating input: set `"input_policy": "review_rating"` to send `{ "review": "...", "rating": 4.5 }`.
-Ratings must be between 1 and 5. Standalone reviews may omit rating or set it to null; then only review text is sent.
-The model uses rating as supporting evidence for overall sentiment, prioritizes conflicting review text, and bases Aspect sentiment on text alone. No numeric-to-sentiment mapping is performed in code.
+```powershell
+.venv/Scripts/python.exe -m unittest discover -s ai/analysis/tests -v
+# REST API 및 CLI 공통 계약 검증에는 API 개발 의존성도 필요
+.venv/Scripts/python.exe -m pip install -r ai/api/requirements-dev.txt
+.venv/Scripts/python.exe -m unittest discover -s ai/api/tests -v
+```

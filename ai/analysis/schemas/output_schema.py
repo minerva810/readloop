@@ -161,3 +161,15 @@ def get_generation_schema(version=1, batch_analysis=False):
                         preferred_elements=(list[ElementPreference], ...),
                         disliked_elements=(list[ElementPreference], ...),
                         preferred_themes=(list[ThemePreference], ...))
+
+
+@lru_cache(maxsize=None)
+def get_window_schema(version=2):
+    """All seven analyses, batch preferences and cumulative profile in one response."""
+    review = create_model("WindowReviewAnalysis", __base__=StrictModel,
+                          review_id=(str, Field(min_length=1)),
+                          analysis=(get_generation_schema(version, True), ...))
+    return create_model("WindowInference", __base__=StrictModel,
+                        review_analyses=(list[review], Field(min_length=7, max_length=7)),
+                        batch_summary=(get_batch_schemas(version).BatchSummary, ...),
+                        profile=(ProfileSummary, ...))

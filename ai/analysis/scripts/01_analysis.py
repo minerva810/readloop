@@ -1,7 +1,7 @@
 from time import perf_counter
 from ..analyzer import LLMAnalyzer
-from ..schemas.output_schema import get_schemas, get_batch_schemas
-from . import aggregate
+from ..schemas.output_schema import get_schemas, get_batch_schemas, NaturalLanguageProfile
+from ..window_analyzer import WindowAnalyzer
 
 
 def error_detail(exc):
@@ -20,6 +20,8 @@ class AnalysisPipeline:
         self.aggregate_profile = aggregate_profile
         self.progress_callback = progress_callback
         self.analyzer = LLMAnalyzer(client, language, version, input_policy, batch_analysis, max_retries)
+        self.window_analyzer = WindowAnalyzer(client, language, version, input_policy)
+        self.window_review_schema = get_batch_schemas(version).ReviewAnalysis
 
     def analyze_review(self, source):
         started = perf_counter()
@@ -43,69 +45,63 @@ class AnalysisPipeline:
         return {"status": record["status"], "review_results": [record], "profile_status": "skipped"}
 
     def analyze(self, window, previous=None):
-        records = []
-        saved = {r["review_id"]: r for r in (previous or {}).get("review_results", [])}
-        for source in window.reviews:
-            old = saved.get(source.review_id)
-            if old and old.get("status") == "ok":
-                try:
-                    # Revalidate the exact same source under today's output schema.
-                    data = {k: v for k, v in old["analysis"].items() if k != "review_id"}
-                    review = self.analyzer.output_schema.model_validate(data)
-                    if old["analysis"]["review_id"] != source.review_id:
-                        raise ValueError("Review ID differs")
-                    self.analyzer.validate_result(review, source.review)
-                    records.append({**old, "reused": True})
-                    if self.progress_callback:
-                        self.progress_callback(f"review {source.review_id}: reused")
-                    continue
-                except ValueError:
-                    pass
-            records.append(self.analyze_review(source))
-        reviews = [self.review_schema.model_validate(r["analysis"]) for r in records if r["status"] == "ok"]
-        result = {"status": "ok" if len(reviews) == 7 else "error", "review_results": records,
-                  "profile_status": "skipped"}
-        if self.batch_analysis:
-            result["batch_status"] = "skipped"
-            if len(reviews) == 7 and previous and previous.get("batch_status") == "ok" and all(r.get("reused") for r in records):
-                try:
-                    batch = self.batch_schemas.BatchSummary.model_validate(previous["batch_summary"])
-                    result.update(batch_status="ok", batch_reused=True, batch_summary=batch.model_dump(mode="json"),
-                                  output={"user_id": window.user_id, "window_id": window.window_id,
-                                          "review_analyses": [r.model_dump(mode="json") for r in reviews],
-                                          "batch_summary": batch.model_dump(mode="json")})
-                    if self.progress_callback:
-                        self.progress_callback(f"batch {window.window_id}: reused")
-                    return result
-                except ValueError:
-                    pass
-            if len(reviews) == 7:
-                trace_start = len(self.client.traces)
-                try:
-                    batch = aggregate(window, reviews, self.client, self.language, self.batch_schemas.BatchSummary,
-                                      prompt_name="batch", max_retries=self.max_retries)
-                    result.update(batch_status="ok", batch_summary=batch.model_dump(mode="json"),
-                                  output={"user_id": window.user_id, "window_id": window.window_id,
-                                          "review_analyses": [r.model_dump(mode="json") for r in reviews],
-                                          "batch_summary": batch.model_dump(mode="json")})
-                except Exception as exc:
-                    result.update(status="error", batch_status="error", batch_error=error_detail(exc))
-                for trace in self.client.traces[trace_start:]:
-                    trace["stage"] = "batch"
-            if self.progress_callback is not None:
-                self.progress_callback(f"batch {window.window_id}: {result['batch_status']}")
-            return result
-        if self.aggregate_profile and len(reviews) == 7:
-            trace_start = len(self.client.traces)
+        started = perf_counter()
+        fingerprint = self.window_analyzer.fingerprint(window.user_id, window.reviews, window.existing_profile)
+        generated, reused = None, False
+        if (previous and previous.get("status") == "ok"
+                and previous.get("batch_status") == "ok" and previous.get("profile_status") == "ok"
+                and previous.get("execution_mode") == "window_once"
+                and previous.get("window_input_sha256") == fingerprint):
             try:
-                profile = aggregate(window, reviews, self.client, self.language, self.schemas.PreferenceProfile, max_retries=self.max_retries)
-                output = self.schemas.AnalysisOutput(user_id=window.user_id, window_id=window.window_id,
-                                        review_analyses=reviews, preference_profile=profile)
-                result.update(profile_status="ok", output=output.model_dump(mode="json"))
-            except Exception as exc:
-                result.update(status="error", profile_status="error", profile_error=error_detail(exc))
-            for trace in self.client.traces[trace_start:]:
-                trace["stage"] = "profile"
-        if self.aggregate_profile and self.progress_callback is not None:
-            self.progress_callback(f"profile {window.window_id}: {result['profile_status']}")
+                output = previous["output"]
+                if (output["user_id"], output["window_id"]) != (window.user_id, window.window_id):
+                    raise ValueError("Saved output belongs to another window")
+                if previous["profile"]["user_id"] != window.user_id:
+                    raise ValueError("Saved profile belongs to another user")
+                if any(record["analysis"]["review_id"] != record["review_id"]
+                       for record in previous["review_results"] if record["status"] == "ok"):
+                    raise ValueError("Saved analysis ID differs from envelope")
+                generated = self.window_analyzer.validate({
+                    "review_analyses": [
+                        {"review_id": record["review_id"],
+                         "analysis": {k: v for k, v in record["analysis"].items() if k != "review_id"}}
+                        for record in previous["review_results"] if record["status"] == "ok"],
+                    "batch_summary": previous["batch_summary"],
+                    "profile": {"summary": previous["profile"]["summary"]},
+                }, window.reviews)
+                reused = True
+            except (ValueError, KeyError, TypeError):
+                generated = None
+        result = {"execution_mode": "window_once", "window_input_sha256": fingerprint}
+        try:
+            if generated is None:
+                generated = self.window_analyzer.analyze(window.user_id, window.reviews, window.existing_profile)
+            records = []
+            for row in generated.review_analyses:
+                review = self.window_review_schema(review_id=row.review_id, **row.analysis.model_dump())
+                record = {"review_id": row.review_id, "status": "ok", "analysis": review.model_dump(mode="json")}
+                if reused:
+                    record["reused"] = True
+                records.append(record)
+            batch = generated.batch_summary.model_dump(mode="json")
+            profile = NaturalLanguageProfile(user_id=window.user_id, summary=generated.profile.summary).model_dump(mode="json")
+            output = {"user_id": window.user_id, "window_id": window.window_id,
+                      "review_analyses": [r["analysis"] for r in records],
+                      "batch_summary": batch, "profile": profile}
+            # Historical structured-profile consumers still receive the same preference fields.
+            if self.aggregate_profile and not self.batch_analysis:
+                output["preference_profile"] = batch
+            result.update(status="ok", review_results=records, batch_status="ok",
+                          profile_status="ok", batch_summary=batch, profile=profile, output=output)
+            if reused:
+                result.update(window_reused=True, batch_reused=True)
+        except Exception as exc:
+            error = error_detail(exc)
+            result.update(status="error", window_error=error, batch_status="error", profile_status="error",
+                          batch_error=error, profile_error=error,
+                          review_results=[{"review_id": source.review_id, "status": "error", "error": error}
+                                          for source in window.reviews])
+        result["window_latency_seconds"] = perf_counter() - started
+        if self.progress_callback is not None:
+            self.progress_callback(f"window {window.window_id}: {'reused' if reused else result['status']}")
         return result

@@ -1,4 +1,4 @@
-# ReadLoop AI REST API
+# ReadLoop AI analysis REST API
 
 백엔드가 독후감 JSON을 POST하면 Qwen3 8B가 분석 결과와 프로필을 JSON으로 반환합니다.
 AI 서버는 DB를 사용하거나 결과를 파일에 저장하지 않습니다. 백엔드는 성공 응답을 받은 뒤

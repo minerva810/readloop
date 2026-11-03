@@ -4,16 +4,29 @@ import os
 from time import perf_counter
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-from ..config import LLMConfig
+from ..schemas.config import LLMConfig
+
+
+def strict_schema(schema):
+    """Require every object property for OpenAI Structured Outputs."""
+    if isinstance(schema, list):
+        return [strict_schema(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    result = {key: strict_schema(value) for key, value in schema.items() if key != "default"}
+    if result.get("type") == "object":
+        result["additionalProperties"] = False
+        result["required"] = list(result.get("properties", {}))
+    return result
 
 
 class JSONClient:
     def __init__(self, config: LLMConfig):
         self.config = config
         self.traces = []
-        self.api_key = os.environ[config.api_key_env] if config.api_key_env else None
+        self.api_key = os.environ.get(config.api_key_env) if config.api_key_env else None
         if config.api_key_env and not self.api_key:
-            raise ValueError(f"Empty API key environment variable: {config.api_key_env}")
+            raise ValueError(f"Missing or empty API key environment variable: {config.api_key_env}")
 
     def build_body(self, system, payload, schema):
         config = self.config
@@ -38,7 +51,7 @@ class JSONClient:
                 body["temperature"] = config.temperature
             if config.response_format == "json_schema":
                 body["response_format"] = {"type": "json_schema", "json_schema": {
-                    "name": schema.__name__, "strict": True, "schema": specification,
+                    "name": schema.__name__, "strict": True, "schema": strict_schema(specification),
                 }}
         return body
 
@@ -69,6 +82,8 @@ class JSONClient:
                 choice = result["choices"][0]
                 trace["finish_reason"] = choice.get("finish_reason")
                 trace["raw_content"] = choice["message"].get("content")
+                if choice["message"].get("refusal"):
+                    raise ValueError("Model refused the analysis request")
                 if choice.get("finish_reason") != "stop":
                     raise ValueError("Incomplete or non-text Chat Completions response")
             parsed = schema.model_validate_json(trace["raw_content"])

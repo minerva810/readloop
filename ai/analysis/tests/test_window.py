@@ -5,9 +5,9 @@ from pydantic import ValidationError
 
 from ai.analysis.schemas.input_schema import AnalysisInput
 from ai.analysis.schemas.output_schema import NaturalLanguageProfile
-from ai.analysis.scripts import AnalysisPipeline
+from ai.analysis.core.pipeline import AnalysisPipeline
 from ai.analysis.tests.test_analysis import FakeClient, config, window
-from ai.analysis.window_analyzer import WindowAnalyzer
+from ai.analysis.core.analyzer import WindowAnalyzer
 
 
 class WindowTests(unittest.TestCase):

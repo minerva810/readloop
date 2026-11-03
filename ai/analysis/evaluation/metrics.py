@@ -14,3 +14,9 @@ def counts(tp, fp, fn):
 def labels(gold, predicted):
     gold, predicted = set(gold), set(predicted)
     return len(gold & predicted), len(predicted - gold), len(gold - predicted)
+
+
+def macro_f1(per_class):
+    """Keep undefined classes visible rather than silently dropping them."""
+    values = [item["f1"] for item in per_class.values()]
+    return sum(values) / len(values) if values and all(v is not None for v in values) else None

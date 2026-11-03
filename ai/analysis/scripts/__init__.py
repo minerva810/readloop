@@ -1,14 +1,14 @@
-"""Stable imports for numbered processing modules; load only on first use."""
+"""Command entry points, with lazy compatibility exports."""
 from importlib import import_module
 
 _EXPORTS = {
-    "AnalysisPipeline": ("01_analysis", "AnalysisPipeline"),
-    "error_detail": ("01_analysis", "error_detail"),
-    "aggregate": ("02_aggregate", "aggregate"),
-    "score_reviews": ("03_metrics", "score_reviews"),
-    "compare": ("04_evaluate", "compare"),
-    "evaluate": ("04_evaluate", "evaluate"),
-    "evaluation_main": ("04_evaluate", "main"),
+    "AnalysisPipeline": ("ai.analysis.core.pipeline", "AnalysisPipeline"),
+    "error_detail": ("ai.analysis.core.pipeline", "error_detail"),
+    "aggregate": ("ai.analysis.scripts.profile_summary", "aggregate"),
+    "score_reviews": ("ai.analysis.scripts.evaluate", "score_reviews"),
+    "compare": ("ai.analysis.scripts.evaluate", "compare"),
+    "evaluate": ("ai.analysis.scripts.evaluate", "evaluate"),
+    "evaluation_main": ("ai.analysis.scripts.evaluate", "main"),
 }
 __all__ = list(_EXPORTS)
 
@@ -16,7 +16,7 @@ __all__ = list(_EXPORTS)
 def __getattr__(name):
     if name not in _EXPORTS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute = _EXPORTS[name]
-    value = getattr(import_module(f".{module_name}", __name__), attribute)
+    module, attribute = _EXPORTS[name]
+    value = getattr(import_module(module), attribute)
     globals()[name] = value
     return value

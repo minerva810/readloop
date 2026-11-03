@@ -8,13 +8,13 @@ from pathlib import Path
 from unittest.mock import patch
 from pydantic import ValidationError
 
-from ai.analysis.analyzer import LLMAnalyzer
+from ai.analysis.core.analyzer import LLMAnalyzer
 from ai.analysis.clients.json_client import JSONClient
-from ai.analysis.config import ExperimentConfig, LLMConfig
-from ai.analysis.scripts import compare, evaluate, evaluation_main
-from ai.analysis.io import load_windows, load_reviews
-from ai.analysis.scripts import AnalysisPipeline
-from ai.analysis.run import format_elapsed, main, metadata
+from ai.analysis.schemas.config import ExperimentConfig, LLMConfig
+from ai.analysis.scripts.evaluate import compare, evaluate, main as evaluation_main
+from ai.analysis.data.io import load_windows, load_reviews
+from ai.analysis.core.pipeline import AnalysisPipeline
+from ai.analysis.scripts.run import format_elapsed, main, metadata
 from ai.analysis.schemas.input_schema import AnalysisInput
 from ai.analysis.schemas.output_schema import PreferenceProfile, ReviewResult
 
@@ -274,7 +274,7 @@ class RunnerTests(unittest.TestCase):
                 path.write_text(config(name).model_dump_json(), encoding="utf-8")
                 configs.append(str(path))
             console_output = io.StringIO()
-            with patch("ai.analysis.run.JSONClient", FakeClient), redirect_stdout(console_output):
+            with patch("ai.analysis.scripts.run.JSONClient", FakeClient), redirect_stdout(console_output):
                 self.assertEqual(main(["--input", str(INPUT), "--config", *configs, "--output-dir", str(root / "runs")]), 0)
             self.assertIn("model-a 총 소요 시간:", console_output.getvalue())
             self.assertIn("model-b 총 소요 시간:", console_output.getvalue())
@@ -300,18 +300,18 @@ class RunnerTests(unittest.TestCase):
                 if cfg.model == "bad": raise ValueError("missing setup")
                 return FakeClient(cfg)
             args = ["--input", str(INPUT), "--config", *paths, "--output-dir", str(root / "runs")]
-            with patch("ai.analysis.run.JSONClient", side_effect=factory), redirect_stdout(io.StringIO()):
+            with patch("ai.analysis.scripts.run.JSONClient", side_effect=factory), redirect_stdout(io.StringIO()):
                 self.assertEqual(main(args), 1)
             bad = json.loads((root / "runs/bad.jsonl").read_text())
             good = json.loads((root / "runs/good.jsonl").read_text())
             self.assertEqual(bad["status"], "error")
             self.assertEqual(good["status"], "ok")
-            with patch("ai.analysis.run.JSONClient") as client, redirect_stderr(io.StringIO()):
+            with patch("ai.analysis.scripts.run.JSONClient") as client, redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit): main(args)
                 client.assert_not_called()
 
     def test_validation_does_not_call_api(self):
-        with patch("ai.analysis.run.JSONClient") as client, redirect_stdout(io.StringIO()):
+        with patch("ai.analysis.scripts.run.JSONClient") as client, redirect_stdout(io.StringIO()):
             result = main(["--input", str(INPUT), "--config", str(BASE / "configs/api.json"), str(BASE / "configs/ollama.json"), "--validate-only"])
         self.assertEqual(result, 0)
         client.assert_not_called()
@@ -337,7 +337,7 @@ class SampleReviewTests(unittest.TestCase):
             model_config = root / "model.json"
             model_config.write_text(config().model_dump_json(), encoding="utf-8")
             output = root / "run.jsonl"
-            with patch("ai.analysis.run.JSONClient", FakeClient), redirect_stdout(io.StringIO()):
+            with patch("ai.analysis.scripts.run.JSONClient", FakeClient), redirect_stdout(io.StringIO()):
                 self.assertEqual(main(["--config", str(model_config), "--input", str(data), "--input-format", "reviews", "--output", str(output)]), 0)
             row = json.loads(output.read_text())
             self.assertNotIn("user_id", row)
@@ -451,7 +451,7 @@ class RatingInputTests(unittest.TestCase):
 
     def test_cognitive_response_validation_and_metric(self):
         from ai.analysis.schemas.output_schema import get_schemas
-        from ai.analysis.scripts import score_reviews
+        from ai.analysis.scripts.evaluate import score_reviews
         schemas = get_schemas(2)
         result = schemas.ReviewResult(sentiment="neutral", emotions=[], aspects=[], reader_responses=[dict(category="COGNITIVE_RESPONSE", evidence="thought")])
         metric = score_reviews([result], [result], version=2)
@@ -513,7 +513,7 @@ class BatchFlowTests(unittest.TestCase):
         self.assertEqual(sum(r["status"] == "ok" for r in row["review_results"]), 0)
 
     def test_profile_update_and_user_isolation(self):
-        from ai.analysis.profile_summary import update_profile
+        from ai.analysis.scripts.profile_summary import update_profile
         batch = AnalysisPipeline(self.BatchClient(), version=2, batch_analysis=True).analyze(window())["batch_summary"]
         source = dict(user_id="U0001", existing_profile=dict(user_id="U0001", summary="Previous preference."), batch_summary=batch)
         client = self.BatchClient()
@@ -531,20 +531,20 @@ class BatchFlowTests(unittest.TestCase):
         self.assertIsNone(client.calls[-1][1]["existing_profile"])
 
     def test_batch_runner_and_profile_cli(self):
-        from ai.analysis.profile_summary import main as profile_main
+        from ai.analysis.scripts.profile_summary import main as profile_main
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             cfg = root / "config.json"
             cfg.write_text(config().model_copy(update={"version": 2, "batch_analysis": True, "aggregate_profile": False}).model_dump_json(), encoding="utf-8")
             out = root / "batch.jsonl"
-            with patch("ai.analysis.run.JSONClient", self.BatchClient), redirect_stdout(io.StringIO()):
+            with patch("ai.analysis.scripts.run.JSONClient", self.BatchClient), redirect_stdout(io.StringIO()):
                 self.assertEqual(main(["--config", str(cfg), "--input", str(INPUT), "--output", str(out)]), 0)
             row = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(len(row["llm_calls"]), 1)
             request = root / "profile_input.json"
             request.write_text(json.dumps(dict(user_id=row["user_id"], existing_profile=None, batch_summary=row["batch_summary"])), encoding="utf-8")
             output = root / "profile.json"
-            with patch("ai.analysis.profile_summary.JSONClient", self.BatchClient):
+            with patch("ai.analysis.scripts.profile_summary.JSONClient", self.BatchClient):
                 self.assertEqual(profile_main(["--config", str(cfg), "--input", str(request), "--output", str(output)]), 0)
             self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["profile"]["user_id"], row["user_id"])
 
@@ -673,7 +673,7 @@ class RetryResumeTests(unittest.TestCase):
                 preferred_topics=[], emotions=["empathy"], summary="batch summary"))
 
     def test_window_does_not_retry_and_resume_checks_input(self):
-        from ai.analysis.resume import validate_resume
+        from ai.analysis.scripts.resume import validate_resume
         class InvalidWindow(BatchFlowTests.BatchClient):
             def generate(self, system, payload, schema):
                 if schema.__name__ == "WindowInference":
@@ -705,20 +705,20 @@ class ResumeCliTests(unittest.TestCase):
         self.assertEqual(client.calls, [])
 
     def test_resume_cli_preserves_provenance(self):
-        from ai.analysis.resume import main as resume_main
+        from ai.analysis.scripts.resume import main as resume_main
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             cfg = config().model_copy(update={"version": 2, "batch_analysis": True, "aggregate_profile": False})
             cp = root / "config.json"
             cp.write_text(cfg.model_dump_json(), encoding="utf-8")
             saved = root / "previous.jsonl"
-            with patch("ai.analysis.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
+            with patch("ai.analysis.scripts.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
                 main(["--config", str(cp), "--input", str(INPUT), "--output", str(saved)])
             row = json.loads(saved.read_text(encoding="utf-8"))
             row["batch_status"] = "error"
             saved.write_text(json.dumps(row), encoding="utf-8")
             output = root / "resumed.jsonl"
-            with patch("ai.analysis.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
+            with patch("ai.analysis.scripts.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
                 self.assertEqual(resume_main(["--config", str(cp), "--input", str(INPUT), "--previous", str(saved), "--output", str(output)]), 0)
             result = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual(sum(r.get("reused", False) for r in result["review_results"]), 0)
@@ -735,22 +735,22 @@ class UnifiedRunResumeTests(unittest.TestCase):
             cp = root / "config.json"
             cp.write_text(cfg.model_dump_json(), encoding="utf-8")
             saved = root / "saved.jsonl"
-            with patch("ai.analysis.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
+            with patch("ai.analysis.scripts.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
                 main(["--config", str(cp), "--input", str(INPUT), "--output", str(saved)])
             row = json.loads(saved.read_text(encoding="utf-8"))
             row["batch_status"] = "error"
             saved.write_text(json.dumps(row), encoding="utf-8")
             out = root / "out.jsonl"
-            with patch("ai.analysis.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
+            with patch("ai.analysis.scripts.run.JSONClient", BatchFlowTests.BatchClient), redirect_stdout(io.StringIO()):
                 self.assertEqual(main(["--config", str(cp), "--input", str(INPUT), "--resume", str(saved), "--output", str(out)]), 0)
             result = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(sum(r.get("reused", False) for r in result["review_results"]), 0)
             self.assertEqual(len(result["llm_calls"]), 1)
             self.assertIn("previous_metadata", result)
-            with patch("ai.analysis.run.JSONClient") as client, redirect_stdout(io.StringIO()):
+            with patch("ai.analysis.scripts.run.JSONClient") as client, redirect_stdout(io.StringIO()):
                 self.assertEqual(main(["--config", str(cp), "--input", str(INPUT), "--resume", str(saved), "--validate-only"]), 0)
                 client.assert_not_called()
-            with patch("ai.analysis.run.JSONClient") as client, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            with patch("ai.analysis.scripts.run.JSONClient") as client, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit):
                     main(["--config", str(cp), "--input", str(INPUT), "--resume", str(saved), "--output", str(saved)])
                 client.assert_not_called()
@@ -758,7 +758,7 @@ class UnifiedRunResumeTests(unittest.TestCase):
     def test_resume_rejects_multiple_models_and_standalone_mode(self):
         for extra in (["--config", str(BASE / "configs/ollama.json"), str(BASE / "configs/api.json")],
                       ["--config", str(BASE / "configs/ollama.json"), "--input-format", "reviews"]):
-            with patch("ai.analysis.run.JSONClient") as client, redirect_stderr(io.StringIO()):
+            with patch("ai.analysis.scripts.run.JSONClient") as client, redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit):
                     main(["--input", str(BASE / "data/samples/amazon_books_50words_500.jsonl") if "reviews" in extra else str(INPUT), "--resume", "unused.jsonl", "--validate-only", *extra])
                 client.assert_not_called()
@@ -791,7 +791,7 @@ class FourModelExperimentTests(unittest.TestCase):
 
 class PrepareProfileInputTests(unittest.TestCase):
     def test_initial_update_and_selection_guards(self):
-        from ai.analysis.prepare_profile_input import prepare_input
+        from ai.analysis.scripts.prepare_profile_input import prepare_input
         row = {"user_id": "U0001", "window_id": "W0001",
                **AnalysisPipeline(BatchFlowTests.BatchClient(), version=2, batch_analysis=True).analyze(window())}
         initial = prepare_input([row])
@@ -808,7 +808,7 @@ class PrepareProfileInputTests(unittest.TestCase):
             prepare_input([{**row, "batch_status": "error"}])
 
     def test_cli_generates_valid_input_and_protects_output(self):
-        from ai.analysis.prepare_profile_input import main as prepare_main
+        from ai.analysis.scripts.prepare_profile_input import main as prepare_main
         from ai.analysis.schemas.output_schema import ProfileUpdateInput
         row = {"user_id": "U0001", "window_id": "W0001",
                **AnalysisPipeline(BatchFlowTests.BatchClient(), version=2, batch_analysis=True).analyze(window())}

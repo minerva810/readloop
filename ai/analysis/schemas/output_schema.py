@@ -10,17 +10,14 @@ class AspectResult(StrictModel):
     category: AspectCategory
     target: str = Field(min_length=1)
     sentiment: Sentiment
-    evidence: str = Field(min_length=1)
 
 
 class ReaderResponseResult(StrictModel):
     category: ReaderResponse
-    evidence: str = Field(min_length=1)
 
 
 class ElementPreference(StrictModel):
     element: str = Field(min_length=1)
-    evidence: str = Field(min_length=1)
 
     @field_validator("element")
     @classmethod
@@ -36,7 +33,6 @@ class ElementPreference(StrictModel):
 
 class ThemePreference(StrictModel):
     theme: str = Field(min_length=1)
-    evidence: str = Field(min_length=1)
 
 
 class ReviewResult(StrictModel):

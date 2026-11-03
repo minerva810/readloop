@@ -35,7 +35,7 @@ class ProfileRequest(StrictModel):
 
 
 class ModelInfo(StrictModel):
-    provider: Literal["ollama"] = "ollama"
+    provider: Literal["ollama", "chat_completions"] = "ollama"
     model: str
     taxonomy_version: Literal[2] = 2
 

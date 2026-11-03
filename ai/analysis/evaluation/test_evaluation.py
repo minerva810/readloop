@@ -38,13 +38,49 @@ class EvaluationTests(unittest.TestCase):
         result = evaluate(self.input, self.gold, self.pred, "test")
         self.assertEqual(result["aspect"]["f1"], 0)
         self.assertEqual(result["aspect_sentiment_accuracy"], 1)
-        self.assertTrue(result["diagnostics"][0]["evidence_errors"])
+        self.assertNotIn("evidence_errors", result["diagnostics"][0])
 
     def test_exact_reserved_before_reviewed_matches(self):
         identity = dict(user_id="U", window_id="W", review_id="R")
         rules = [dict(**identity, kind="synonym", gold="A", prediction="B")]
         pairs = match_targets([dict(target="A"), dict(target="B")], [dict(target="B")], rules, identity)
         self.assertEqual(pairs, [(1, 0, "exact")])
+
+    def test_multilabel_macro_and_sentiment_accuracy(self):
+        from ai.analysis.schemas.taxonomy_v2 import Emotion, ReaderResponse
+        self.analysis["emotions"] = [e.value for e in Emotion]
+        self.analysis["reader_responses"] = [dict(category=e.value, evidence="좋다") for e in ReaderResponse]
+        self.pred[0]["review_results"][0]["analysis"] = copy.deepcopy(self.analysis)
+        self.pred[0]["latency_seconds"] = 12.5
+        result = evaluate(self.input, self.gold, self.pred, "test")
+        self.assertEqual(result["sentiment_accuracy"], 1)
+        for field in ("emotion", "reader_response"):
+            self.assertEqual(result[field]["micro_f1"], 1)
+            self.assertEqual(result[field]["macro_f1"], 1)
+        self.assertEqual(result["time_seconds"]["total"], 12.5)
+        missing = evaluate(self.input, self.gold, [], "test")
+        self.assertEqual(missing["sentiment_accuracy"], 0)
+        self.assertEqual(missing["emotion"]["macro_f1"], 0)
+        self.assertNotIn("evidence", missing)
+
+    def test_evidence_is_never_required_or_scored(self):
+        for value in (None, [], [""], [1], "not in source", {"unknown": True}):
+            with self.subTest(value=value):
+                self.analysis["aspects"][0]["evidence"] = value
+                self.pred[0]["review_results"][0]["analysis"]["aspects"][0]["evidence"] = value
+                report = evaluate(self.input, self.gold, self.pred, "test")
+                self.assertEqual(report["valid_output_rate"], 1)
+                self.assertEqual(report["aspect"]["f1"], 1)
+                self.assertNotIn("evidence", report)
+                self.assertNotIn("evidence_enabled", report)
+                self.assertNotIn("evidence_errors", report["diagnostics"][0])
+        del self.analysis["aspects"][0]["evidence"]
+        del self.pred[0]["review_results"][0]["analysis"]["aspects"][0]["evidence"]
+        self.analysis["reader_responses"] = [{"category": "AGREEMENT"}]
+        self.pred[0]["review_results"][0]["analysis"]["reader_responses"] = [{"category": "AGREEMENT"}]
+        report = evaluate(self.input, self.gold, self.pred, "test")
+        self.assertEqual(report["reader_response"]["micro_f1"], 1)
+        self.assertEqual(report["valid_output_rate"], 1)
 
     def test_id_mismatch_and_duplicate(self):
         self.gold[0]["review_analyses"] = [dict(self.analysis, review_id="R0001")]
@@ -67,7 +103,14 @@ class EvaluationTests(unittest.TestCase):
             reports = json.loads((root/"out/metrics.json").read_text(encoding="utf-8"))
             self.assertEqual(reports[1]["failure_count"], 1)
             self.assertTrue((root/"out/review_errors.csv").exists())
-            self.assertTrue((root/"out/summary.md").exists())
+            summary = (root/"out/summary.md").read_text(encoding="utf-8")
+            self.assertNotIn("Evidence Span-F1", summary)
+            self.assertNotIn("Evidence Validity", summary)
+            import csv
+            with (root/"out/review_errors.csv").open(encoding="utf-8-sig", newline="") as stream:
+                header = next(csv.reader(stream))
+            self.assertEqual(header, ["model", "user_id", "window_id", "review_id", "errors"])
+            self.assertNotIn("evidence", reports[0])
 
 
 if __name__ == "__main__":

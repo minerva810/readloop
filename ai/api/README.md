@@ -1,4 +1,20 @@
-# ReadLoop AI analysis REST API
+# ReadLoop AI REST API
+
+## OpenAI API로 실행
+
+기본 Ollama 대신 OpenAI를 사용하려면 다음 환경 변수를 설정하고 서버를 시작합니다.
+OpenAI 사용 시 로컬 Ollama 설치나 실행은 필요하지 않습니다.
+
+```powershell
+$env:OPENAI_API_KEY = "<OpenAI API key>"
+$env:READLOOP_CONFIG = "ai/analysis/configs/openai.json"
+.venv/Scripts/python.exe -m uvicorn ai.api.app:app --host 0.0.0.0 --port 8000 --workers 1
+```
+
+단일 독후감 분석과 7개 독후감 프로필 생성 모두 기존 요청 형식을 그대로 사용합니다.
+응답 `metadata`에는 `provider: "chat_completions"`, `model: "gpt-6-luna"`,
+`taxonomy_version: 2`가 표시됩니다. 모델은 설정 파일의 `llm.model`에서 변경합니다.
+`READLOOP_OLLAMA_ENDPOINT`는 Ollama 설정에만 적용됩니다.
 
 백엔드가 독후감 JSON을 POST하면 Qwen3 8B가 분석 결과와 프로필을 JSON으로 반환합니다.
 AI 서버는 DB를 사용하거나 결과를 파일에 저장하지 않습니다. 백엔드는 성공 응답을 받은 뒤

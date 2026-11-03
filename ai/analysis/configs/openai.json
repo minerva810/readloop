@@ -1,0 +1,20 @@
+{
+  "name": "openai-gpt-6-luna",
+  "version": 2,
+  "llm": {
+    "provider": "chat_completions",
+    "endpoint": "https://api.openai.com/v1/chat/completions",
+    "model": "gpt-6-luna",
+    "api_key_env": "OPENAI_API_KEY",
+    "temperature": null,
+    "max_tokens": 8192,
+    "token_limit_field": "max_completion_tokens",
+    "timeout_seconds": 120,
+    "response_format": "json_schema"
+  },
+  "prompt_language": "ko",
+  "input_policy": "review_rating",
+  "aggregate_profile": false,
+  "batch_analysis": true,
+  "max_retries": 0
+}

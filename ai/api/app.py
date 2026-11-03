@@ -7,11 +7,11 @@ from urllib.error import URLError
 
 from fastapi import Depends, FastAPI, HTTPException
 
-from ai.analysis.analyzer import LLMAnalyzer
+from ai.analysis.core.analyzer import LLMAnalyzer
 from ai.analysis.clients.json_client import JSONClient
-from ai.analysis.config import ExperimentConfig
+from ai.analysis.schemas.config import ExperimentConfig
 from ai.analysis.schemas.output_schema import NaturalLanguageProfile
-from ai.analysis.window_analyzer import WindowAnalyzer
+from ai.analysis.core.analyzer import WindowAnalyzer
 from .schemas import (AnalyzeRequest, AnalyzeResponse, AnalyzedReview, ModelInfo,
                       ProfileRequest, ProfileResponse)
 
@@ -29,7 +29,7 @@ class AnalysisService:
 
     @property
     def metadata(self):
-        return ModelInfo(model=self.config.llm.model)
+        return ModelInfo(provider=self.config.llm.provider, model=self.config.llm.model)
 
     def analyze(self, review):
         return AnalyzedReview(review_id=review.review_id, book_id=review.book_id,
@@ -53,14 +53,15 @@ def create_app(config=None, client_factory=JSONClient):
         path = Path(os.environ.get("READLOOP_CONFIG", str(DEFAULT_CONFIG)))
         config = ExperimentConfig.model_validate_json(path.read_text(encoding="utf-8-sig"))
         overrides = {}
-        if endpoint := os.environ.get("READLOOP_OLLAMA_ENDPOINT"):
-            overrides["endpoint"] = endpoint
+        if config.llm.provider == "ollama":
+            if endpoint := os.environ.get("READLOOP_OLLAMA_ENDPOINT"):
+                overrides["endpoint"] = endpoint
         if timeout := os.environ.get("READLOOP_LLM_TIMEOUT_SECONDS"):
             overrides["timeout_seconds"] = float(timeout)
         config = ExperimentConfig.model_validate({**config.model_dump(),
                     "llm": {**config.llm.model_dump(), **overrides}})
-    if config.llm.provider != "ollama" or config.version != 2:
-        raise ValueError("The REST API requires Ollama and taxonomy version 2")
+    if config.version != 2:
+        raise ValueError("The REST API requires taxonomy version 2")
     app = FastAPI(title="ReadLoop AI API", version="1.0.0")
     gate = BoundedSemaphore(1)
 
@@ -88,7 +89,7 @@ def create_app(config=None, client_factory=JSONClient):
 
     @app.get("/health")
     def health():
-        # Liveness only: no inference and no assertion of Ollama availability.
+        # Liveness only: no inference and no assertion of provider availability.
         return {"status": "ok", "model": config.llm.model}
 
     @app.post("/v1/reviews/analyze", response_model=AnalyzeResponse)

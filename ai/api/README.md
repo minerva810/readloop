@@ -57,10 +57,10 @@ ID는 문자열로 전달합니다. 독후감은 공백 제외 1–12000자이�
     "sentiment": "positive",
     "emotions": ["Interest"],
     "aspects": [
-      {"category": "AUTHOR_STYLE", "target": "문장", "sentiment": "positive", "evidence": "문장이 아름다웠다."}
+      {"category": "AUTHOR_STYLE", "target": "문장", "sentiment": "positive"}
     ],
     "reader_responses": [],
-    "preferred_elements": [{"element": "아름다운 문장", "evidence": "문장이 아름다웠다."}],
+    "preferred_elements": [{"element": "아름다운 문장"}],
     "disliked_elements": [],
     "preferred_themes": [],
     "summary": "인물의 변화와 아름다운 문장을 긍정적으로 평가했다."
@@ -69,8 +69,22 @@ ID는 문자열로 전달합니다. 독후감은 공백 제외 1–12000자이�
 }
 ```
 
-근거 문자열은 실제 독후감에 포함된 문자열인지 검증합니다. 응답에는 원문, 모델 내부 호출 기록,
-프롬프트를 포함하지 않습니다.
+단건 분석과 프로필 생성 API는 같은 분석 출력 구조를 사용합니다.
+
+| `analysis` 필드 | 출력 구조 |
+| --- | --- |
+| `sentiment` | `positive`, `neutral`, `negative`, `mixed` 중 하나 |
+| `emotions` | 감정 Enum 문자열 배열 |
+| `aspects` | `{category, target, sentiment}` 배열 |
+| `reader_responses` | `{category}` 배열 |
+| `preferred_elements` | `{element}` 배열 |
+| `disliked_elements` | `{element}` 배열 |
+| `preferred_themes` | `{theme}` 배열 |
+| `summary` | 독후감별 분석 요약 문자열 |
+
+해당 항목이 없으면 배열은 `[]`입니다. **모든 분석 항목에서 `evidence` 필드를 출력하지 않으며,
+근거 문구 추출·원문 일치 검증도 수행하지 않습니다.** 분류 Enum과 필수 필드·타입 검증은 유지합니다.
+응답에는 독후감 원문, 모델 내부 호출 기록, 프롬프트를 포함하지 않습니다.
 
 ## 프로필 생성·갱신: POST /v1/profiles/generate
 
@@ -108,7 +122,7 @@ ID는 문자열로 전달합니다. 독후감은 공백 제외 1–12000자이�
 
 7개 독후감 전체와 기존 프로필을 하나의 입력으로 전달하여 **모델을 정확히 1회 호출**합니다.
 같은 응답에서 독후감별 분석 7개, 이번 window의 취향 집계, 누적 프로필을 함께 생성합니다.
-window=7은 모델이 한 번에 분석하는 독후감 수입니다. 반환 ID 순서와 각 독후감의 근거를 검증하며,
+window=7은 모델이 한 번에 분석하는 독후감 수입니다. 반환 ID 순서와 출력 스키마·Enum을 검증하며,
 출력이 잘못되면 재호출 없이 오류로 종료하고 부분 결과는 반환하지 않습니다.
 백엔드는 200 응답 후 분석과 프로필을 DB 트랜잭션으로 저장하고, 사용자별 동시 프로필
 갱신을 직렬화하거나 버전 검사로 기존 프로필이 덮어써지는 것을 방지해야 합니다.

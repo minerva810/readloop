@@ -1,0 +1,20 @@
+{
+  "name": "runyourai",
+  "version": 2,
+  "llm": {
+    "provider": "chat_completions",
+    "endpoint": "https://api.runyour.ai/v1/chat/completions",
+    "model": "openai/gpt-6-sol",
+    "api_key_env": "RUNYOUR_API_KEY",
+    "temperature": null,
+    "max_tokens": 8192,
+    "token_limit_field": "max_tokens",
+    "timeout_seconds": 300,
+    "response_format": "prompt"
+  },
+  "prompt_language": "ko",
+  "input_policy": "review_rating",
+  "aggregate_profile": false,
+  "batch_analysis": true,
+  "max_retries": 0
+}

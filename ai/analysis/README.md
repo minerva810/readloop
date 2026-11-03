@@ -1,5 +1,26 @@
 # ReadLoop AI 분석
 
+## OpenAI API 사용
+
+`configs/openai.json`을 선택하면 기존 분석 흐름에서 OpenAI Chat Completions API를 사용합니다.
+기본 모델은 `gpt-6-luna`이며, CLI의 `--model`로 변경할 수 있습니다.
+`--model`을 생략하면 설정 파일의 `llm.model`을 사용합니다.
+API 키는 설정 파일에 넣지 않고 실행 프로세스의 `OPENAI_API_KEY` 환경 변수로 전달합니다.
+
+```powershell
+$env:OPENAI_API_KEY = "<OpenAI API key>"
+.venv/Scripts/python.exe -m ai.analysis.scripts.run --config ai/analysis/configs/openai.json --model gpt-6-luna --input ai/analysis/data/samples/input_example.jsonl --output ai/analysis/runs/openai-window-001.jsonl
+```
+
+`--validate-only`를 추가하면 API 호출 없이 설정과 입력만 검증합니다.
+`--model`은 `--config`를 하나 지정한 경우에 사용합니다. 모델 ID를 그대로 전달하며,
+provider·endpoint·생성 옵션은 선택한 설정을 유지합니다. 모델별 지원 옵션은 설정에서 조정하세요.
+OpenAI 설정은 JSON Schema 출력, 평점 참고, taxonomy v2를 사용합니다.
+7개 리뷰 window는 프로필 생성을 포함해 한 번 호출하며 자동 재시도하지 않습니다.
+추가 SDK 설치 없이 기존 HTTP 클라이언트를 사용합니다.
+
+공식 요청 형식: [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
+
 동일 사용자의 독후감 **7개 전체를 모델에 한 번에 전달**합니다. 한 번의 응답에서 다음을 함께 생성합니다.
 
 1. 독후감 7개의 구조화된 분석과 개별 요약
@@ -7,7 +28,7 @@
 3. 사용자 프로필 생성·갱신 `profile`
 
 `window=7`은 모델이 한 번에 읽는 독후감 수입니다. CLI의 `AnalysisPipeline`과 REST API는
-`window_analyzer.py`의 `WindowAnalyzer`를 함께 사용합니다. window 요청은 검증 실패를 포함해
+`core/analyzer.py`의 `WindowAnalyzer`를 함께 사용합니다. window 요청은 검증 실패를 포함해
 모델을 정확히 1회 호출하며 자동 재시도하지 않습니다.
 
 ## 설치와 실행
@@ -19,7 +40,7 @@ python -m venv .venv
 .venv/Scripts/python.exe -m pip install -r ai/analysis/requirements.txt
 ollama pull qwen3:8b
 # Ollama가 실행 중이 아니면 다른 터미널에서 ollama serve
-.venv/Scripts/python.exe -m ai.analysis.run --config ai/analysis/configs/qwen3-8b.json --input ai/analysis/data/samples/input_example.jsonl --output ai/analysis/runs/window-001.jsonl
+.venv/Scripts/python.exe -m ai.analysis.scripts.run --config ai/analysis/configs/qwen3-8b.json --input ai/analysis/data/samples/input_example.jsonl --output ai/analysis/runs/window-001.jsonl
 ```
 
 입력·설정만 검증하려면 `--validate-only`를 추가합니다. 이 경우 모델 호출과 결과 파일 생성은 없습니다.
@@ -111,7 +132,7 @@ Ollama와 Chat Completions 호환 provider를 지원합니다.
 ## 재개 실행
 
 ```powershell
-.venv/Scripts/python.exe -m ai.analysis.run --config ai/analysis/configs/qwen3-8b.json --input ai/analysis/data/samples/input_example.jsonl --resume ai/analysis/runs/window-001.jsonl --output ai/analysis/runs/window-002.jsonl
+.venv/Scripts/python.exe -m ai.analysis.scripts.run --config ai/analysis/configs/qwen3-8b.json --input ai/analysis/data/samples/input_example.jsonl --resume ai/analysis/runs/window-001.jsonl --output ai/analysis/runs/window-002.jsonl
 ```
 
 현재 입력·기존 프로필·모델 설정과 일치하고 모든 결과가 검증되는 완료 window는 모델 호출 없이
@@ -125,8 +146,8 @@ taxonomy, 모델과 주요 설정을 확인하며 다른 입력 파일을 사용
 ## 모델 비교와 평가
 
 ```powershell
-.venv/Scripts/python.exe -m ai.analysis.run --config ai/analysis/configs/llama3.1-8b.json ai/analysis/configs/qwen3-8b.json ai/analysis/configs/gemma4-e4b.json ai/analysis/configs/gemma3-12b.json --input ai/analysis/data/samples/input_example.jsonl --output-dir ai/analysis/runs/four-models-01
-.venv/Scripts/python.exe -m ai.analysis.scripts.04_evaluate --gold path/to/gold.jsonl --predictions ai/analysis/runs/four-models-01/llama3-1-8b.jsonl ai/analysis/runs/four-models-01/qwen3-8b.jsonl ai/analysis/runs/four-models-01/gemma4-e4b.jsonl ai/analysis/runs/four-models-01/gemma3-12b.jsonl --output ai/analysis/runs/four-models-01/comparison.json
+.venv/Scripts/python.exe -m ai.analysis.scripts.run --config ai/analysis/configs/llama3.1-8b.json ai/analysis/configs/qwen3-8b.json ai/analysis/configs/gemma4-e4b.json ai/analysis/configs/gemma3-12b.json --input ai/analysis/data/samples/input_example.jsonl --output-dir ai/analysis/runs/four-models-01
+.venv/Scripts/python.exe -m ai.analysis.scripts.evaluate --gold path/to/gold.jsonl --predictions ai/analysis/runs/four-models-01/llama3-1-8b.jsonl ai/analysis/runs/four-models-01/qwen3-8b.jsonl ai/analysis/runs/four-models-01/gemma4-e4b.jsonl ai/analysis/runs/four-models-01/gemma3-12b.jsonl --output ai/analysis/runs/four-models-01/comparison.json
 ```
 
 정답 gold는 `user_id`, `window_id`, `review_analyses`를 포함합니다. 분류 평가 gold에는 `summary`와
@@ -139,7 +160,7 @@ taxonomy, 모델과 주요 설정을 확인하며 다른 입력 파일을 사용
 `review` 또는 `text`, 선택적인 `review_id`·`rating`을 읽고 리뷰별로 호출합니다. 이 모드에서는
 세트 취향 집계나 사용자 프로필을 생성하지 않습니다.
 
-`prepare_profile_input.py`, `profile_summary.py`, `scripts/02_aggregate.py`는 과거 저장된 결과를
+`prepare_profile_input.py`, `profile_summary.py`, `scripts/profile_summary.aggregate()`는 과거 저장된 결과를
 다루는 별도 유틸리티로 유지합니다. 새 window 실행과 REST API는 이들을 후속 모델 호출에 사용하지 않습니다.
 `profile_summary`를 수동 실행하면 별도의 모델 호출이 발생합니다.
 
@@ -148,8 +169,8 @@ taxonomy, 모델과 주요 설정을 확인하며 다른 입력 파일을 사용
 실패한 분석 파일로는 프로필 입력을 만들 수 없습니다.
 
 ```powershell
-python -m ai.analysis.prepare_profile_input --input successful-analysis.jsonl --output ai/analysis/runs/qwen3-8b/profile_input_01.json
-python -m ai.analysis.profile_summary --config ai/analysis/configs/qwen3-8b.json --input ai/analysis/runs/qwen3-8b/profile_input_01.json --output ai/analysis/runs/qwen3-8b/profile_01.json
+python -m ai.analysis.scripts.prepare_profile_input --input successful-analysis.jsonl --output ai/analysis/runs/qwen3-8b/profile_input_01.json
+python -m ai.analysis.scripts.profile_summary --config ai/analysis/configs/qwen3-8b.json --input ai/analysis/runs/qwen3-8b/profile_input_01.json --output ai/analysis/runs/qwen3-8b/profile_01.json
 ```
 
 `FileNotFoundError`는 입력 JSON이 아직 생성되지 않았거나 경로가 잘못됐다는 뜻입니다.
@@ -163,3 +184,17 @@ python -m ai.analysis.profile_summary --config ai/analysis/configs/qwen3-8b.json
 .venv/Scripts/python.exe -m pip install -r ai/api/requirements-dev.txt
 .venv/Scripts/python.exe -m unittest discover -s ai/api/tests -v
 ```
+
+## Code organization
+
+- `core/`: review/window inference, evidence validation, retries, orchestration.
+- `scripts/`: run, resume, evaluate, profile_summary, prepare_profile_input commands.
+- `clients/`: Ollama and Chat Completions HTTP adapters.
+- `schemas/`: configuration validation, input/output models, taxonomies.
+- `data/io.py`: JSONL loading and identity validation; `data/samples/`: sample inputs.
+- `configs/`, `prompts/`, `tests/`: model settings, prompt templates, tests.
+
+Use `python -m ai.analysis.scripts.<command>` to run a command.
+Public `scripts` imports remain available.
+Python imports now use the corresponding folders, such as
+`ai.analysis.core.analyzer` and `ai.analysis.schemas.config`.

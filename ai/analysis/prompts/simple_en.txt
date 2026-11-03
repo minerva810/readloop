@@ -51,7 +51,6 @@ Extract the following information for each Aspect.
 - category: Aspect class
 - target: The specific target the reader actually evaluated or responded to
 - sentiment: positive / neutral / negative / mixed toward that target
-- evidence: An expression in the review that supports the judgment
 
 ### Lv.4 Reader Response
 
@@ -68,15 +67,14 @@ You may select zero or more applicable classes from the following.
 Extract the following information for each Reader Response.
 
 - category: Reader Response class
-- evidence: An expression in the review that supports the judgment
 
 ### Per-review preferences
 
 In addition to Lv.1-Lv.4, identify preferred and disliked elements and preferred themes supported by this review.
 
-- preferred_elements: Specific book elements or reading experiences the reader liked. Each item contains element and evidence.
-- disliked_elements: Specific book elements or reading experiences the reader disliked. Each item contains element and evidence.
-- preferred_themes: Themes the reader preferred. Each item contains theme and evidence.
+- preferred_elements: Specific book elements or reading experiences the reader liked. Each item contains element only.
+- disliked_elements: Specific book elements or reading experiences the reader disliked. Each item contains element only.
+- preferred_themes: Themes the reader preferred. Each item contains theme only.
 
 Elements include writing style, explanatory approach, pacing, character portrayal, examples, worldbuilding, and emotions the reader enjoys experiencing. Themes include growth, identity, love, economics, and other subjects addressed by a book.
 Use only explicit preference expressions or clear textual connections between a target and its evaluation. Return [] for each unsupported list.
@@ -84,7 +82,7 @@ Do not mechanically convert Aspect sentiment into preferences. Criticizing a cha
 Mentioning or thinking about a theme does not establish preference. Liking a book overall does not establish preference for every mentioned theme.
 Experiencing sadness or anger does not establish dislike. Do not use rating as evidence for element or theme preferences.
 Extract preferences expressed in this review without inferring long-term preferences from one review.
-Copy every preference evidence as an exact contiguous passage from the review. Do not translate, paraphrase, alter line breaks, or add ellipses.
+Do not output evidence fields or quotations as supporting fields. Base judgments on the supplied review.
 
 ### Input
 
@@ -104,7 +102,7 @@ All models use the same review text and any provided rating. The rating field is
 - Do not create new classes outside the defined taxonomy.
 - Do not generate unsupported Emotion, Aspect, or Reader Response labels.
 - Return an empty array [] when there is no applicable Emotion, Aspect, or Reader Response.
-- For Aspect and Reader Response evidence, copy an exact contiguous passage from the original review. Do not paraphrase or add ellipses.
+- Do not include evidence fields in Aspects, Reader Responses, or preferences.
 - The output must follow the specified JSON schema.
 
 Preference example: element must be a concrete description, never a taxonomy label such as PERSON_CHARACTER. A phrase meaning "thought about identity" does not support preferred_themes. Describing loss of humanity does not support either preference or dislike for that theme. Explicit praise for compelling prose supports a preferred element even without saying "I prefer". Summaries must describe the reader's stated reactions without inventing personal experiences, self-reflection, or book events. Criticism of fictional behavior is not negative evaluation of the book.

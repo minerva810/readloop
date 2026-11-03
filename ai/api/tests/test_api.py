@@ -180,13 +180,14 @@ class APITests(unittest.TestCase):
 
 
     def test_api_and_cli_share_the_same_inference_schema_and_payload(self):
-        from ai.analysis.tests.test_analysis import FakeClient, window
-        from ai.analysis.scripts import AnalysisPipeline
+        from pathlib import Path
+        from ai.analysis.data.io import load_windows
+        from ai.analysis.core.pipeline import AnalysisPipeline
         from fastapi.testclient import TestClient
-        source = window()
-        cli = FakeClient()
+        source = load_windows(Path(__file__).resolve().parents[2] / "analysis/data/test/input.jsonl")[0]
+        cli = FakeClient(None)
         result = AnalysisPipeline(cli, version=2, input_policy="review_rating").analyze(source)
-        api = FakeClient()
+        api = FakeClient(None)
         http = TestClient(create_app(client_factory=lambda config: api))
         response = http.post("/v1/profiles/generate", json={"user_id": source.user_id,
             "reviews": [{"review_id": r.review_id, "review": r.review, "rating": r.rating} for r in source.reviews]})

@@ -4,16 +4,37 @@ import os
 from time import perf_counter
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-from ..config import LLMConfig
+from ..schemas.config import LLMConfig
+
+
+def strict_schema(schema):
+    """Require every object property for OpenAI Structured Outputs."""
+    if isinstance(schema, list):
+        return [strict_schema(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    result = {key: strict_schema(value) for key, value in schema.items() if key != "default"}
+    if result.get("type") == "object":
+        result["additionalProperties"] = False
+        result["required"] = list(result.get("properties", {}))
+    return result
 
 
 class JSONClient:
     def __init__(self, config: LLMConfig):
         self.config = config
         self.traces = []
-        self.api_key = os.environ[config.api_key_env] if config.api_key_env else None
+        self.endpoint = config.endpoint
+        if config.endpoint_env:
+            endpoint = os.environ.get(config.endpoint_env, "").strip()
+            if not endpoint:
+                raise ValueError(f"Missing or empty endpoint environment variable: {config.endpoint_env}")
+            self.endpoint = LLMConfig.valid_endpoint(endpoint)
+        if config.model.startswith("REPLACE_WITH_"):
+            raise ValueError("Set the router model ID using --model or llm.model in its config file")
+        self.api_key = os.environ.get(config.api_key_env) if config.api_key_env else None
         if config.api_key_env and not self.api_key:
-            raise ValueError(f"Empty API key environment variable: {config.api_key_env}")
+            raise ValueError(f"Missing or empty API key environment variable: {config.api_key_env}")
 
     def build_body(self, system, payload, schema):
         config = self.config
@@ -38,7 +59,7 @@ class JSONClient:
                 body["temperature"] = config.temperature
             if config.response_format == "json_schema":
                 body["response_format"] = {"type": "json_schema", "json_schema": {
-                    "name": schema.__name__, "strict": True, "schema": specification,
+                    "name": schema.__name__, "strict": True, "schema": strict_schema(specification),
                 }}
         return body
 
@@ -47,7 +68,7 @@ class JSONClient:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = "Bearer " + self.api_key
-        request = Request(self.config.endpoint, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
+        request = Request(self.endpoint, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
         trace = {"schema": schema.__name__, "status": "error"}
         self.traces.append(trace)
         started = perf_counter()
@@ -69,6 +90,8 @@ class JSONClient:
                 choice = result["choices"][0]
                 trace["finish_reason"] = choice.get("finish_reason")
                 trace["raw_content"] = choice["message"].get("content")
+                if choice["message"].get("refusal"):
+                    raise ValueError("Model refused the analysis request")
                 if choice.get("finish_reason") != "stop":
                     raise ValueError("Incomplete or non-text Chat Completions response")
             parsed = schema.model_validate_json(trace["raw_content"])

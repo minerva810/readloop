@@ -1,4 +1,32 @@
-# ReadLoop AI analysis REST API
+# ReadLoop AI REST API
+
+## RunYourAI API로 실행
+
+RunYourAI 키와 전용 설정을 지정하면 OpenAI·Claude·Gemini 등 라우터에서 지원하는 모델을 사용할 수 있습니다. CMD에서 저장소 루트를 기준으로 실행합니다.
+
+```cmd
+set "RUNYOUR_API_KEY=실제_RunYourAI_키"
+set "READLOOP_CONFIG=ai/analysis/configs/runyourai.json"
+.venv\Scripts\python.exe -m uvicorn ai.api.app:app --host 0.0.0.0 --port 8000 --workers 1
+```
+
+기본 모델은 `openai/gpt-6-sol`입니다. 모델 변경은 `runyourai.json`의 `llm.model`에 콘솔의 정확한 모델 ID를 입력한 뒤 서버를 재시작합니다. 단건 분석·프로필 API의 요청과 응답 구조는 동일하며 `evidence`는 출력하지 않습니다. 기존 OpenAI·Ollama 설정은 변경하지 않습니다. 자세한 내용은 [RunYourAI 전용 문서](../analysis/README_RunYourAI.md)를 참고하세요.
+
+## OpenAI API로 실행
+
+기본 Ollama 대신 OpenAI를 사용하려면 다음 환경 변수를 설정하고 서버를 시작합니다.
+OpenAI 사용 시 로컬 Ollama 설치나 실행은 필요하지 않습니다.
+
+```powershell
+$env:OPENAI_API_KEY = "<OpenAI API key>"
+$env:READLOOP_CONFIG = "ai/analysis/configs/openai.json"
+.venv/Scripts/python.exe -m uvicorn ai.api.app:app --host 0.0.0.0 --port 8000 --workers 1
+```
+
+단일 독후감 분석과 7개 독후감 프로필 생성 모두 기존 요청 형식을 그대로 사용합니다.
+응답 `metadata`에는 `provider: "chat_completions"`, `model: "gpt-6-luna"`,
+`taxonomy_version: 2`가 표시됩니다. 모델은 설정 파일의 `llm.model`에서 변경합니다.
+`READLOOP_OLLAMA_ENDPOINT`는 Ollama 설정에만 적용됩니다.
 
 백엔드가 독후감 JSON을 POST하면 Qwen3 8B가 분석 결과와 프로필을 JSON으로 반환합니다.
 AI 서버는 DB를 사용하거나 결과를 파일에 저장하지 않습니다. 백엔드는 성공 응답을 받은 뒤

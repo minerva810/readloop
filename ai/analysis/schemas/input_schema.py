@@ -21,8 +21,9 @@ class ReviewInput(StrictModel):
     review_id: str = Field(min_length=1)
     title: str
     author: str
-    page_range: PageRange
-    date: Date
+    # Optional metadata; inference uses only review text and rating.
+    page_range: PageRange | None = None
+    date: Date | None = None
     rating: float = Field(ge=1, le=5)
     review: str = Field(min_length=1)
     user_id: str | None = None

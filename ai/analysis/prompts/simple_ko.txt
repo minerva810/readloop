@@ -55,7 +55,6 @@
 - category: Aspect 클래스
 - target: 독자가 실제로 평가하거나 반응한 구체적인 대상
 - sentiment: 해당 대상에 대한 positive / neutral / negative / mixed
-- evidence: 판단의 근거가 되는 독후감의 표현
 
 
 ### Lv.4 Reader Response
@@ -73,8 +72,6 @@
 각 Reader Response에 대해 다음 정보를 추출하세요.
 
 - category: Reader Response 클래스
-- evidence: 판단의 근거가 되는 독후감의 표현
-
 
 ## 입력
 
@@ -93,6 +90,5 @@
 - 정의된 taxonomy 이외의 새로운 클래스를 생성하지 마세요.
 - 근거가 없는 Emotion, Aspect, Reader Response를 생성하지 마세요.
 - Emotion, Aspect, Reader Response에 해당하는 내용이 없다면 빈 배열 []을 반환하세요.
-- Aspect와 Reader Response의 evidence는 독후감에서 연속된 원문 구절을 그대로 복사하세요. 의역하거나 생략 부호를 추가하지 마세요.
 - 출력은 지정된 JSON schema를 따라야 합니다.
-Preference example: element must be a concrete description, never a taxonomy label such as PERSON_CHARACTER. A phrase meaning "thought about identity" does not support preferred_themes. Describing loss of humanity does not support either preference or dislike for that theme. Explicit praise for compelling prose supports a preferred element even without saying "I prefer". Summaries must describe the reader's stated reactions without inventing personal experiences, self-reflection, or book events. Criticism of fictional behavior is not negative evaluation of the book.
+- Aspect는 category·target·sentiment, Reader Response는 category, 선호·비선호 요소는 element, 선호 주제는 theme만 출력하세요. 판단은 각 독후감 본문에 근거하세요.

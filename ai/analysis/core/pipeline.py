@@ -21,7 +21,7 @@ class AnalysisPipeline:
         self.aggregate_profile = aggregate_profile
         self.progress_callback = progress_callback
         self.analyzer = LLMAnalyzer(client, language, version, input_policy, batch_analysis, max_retries)
-        self.window_analyzer = WindowAnalyzer(client, language, version, input_policy)
+        self.window_analyzer = WindowAnalyzer(client, language, version, input_policy, max_retries)
         self.window_review_schema = get_batch_schemas(version).ReviewAnalysis
 
     def analyze_review(self, source):

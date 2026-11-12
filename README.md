@@ -26,38 +26,25 @@ window 모드는 기존 플래그와 관계없이 세 결과를 모두 생성합
 
 ```text
 analysis/
-├── clients/
-│   ├── __init__.py
-│   └── json_client.py          # Ollama / Chat Completions 요청·응답 처리
-├── configs/
-│   ├── ollama.json             # 로컬 모델 설정 템플릿
-│   └── api.json                # 유료 API 설정 템플릿
-├── scripts/
-│   ├── __init__.py            # Imports for numbered modules
-│   ├── 01_analysis.py         # Review analysis and orchestration
-│   ├── 02_aggregate.py        # Optional preference aggregation
-│   ├── 03_metrics.py          # Metric calculations
-│   └── 04_evaluate.py         # Model comparison CLI
-├── schemas/
-│   ├── common.py              # 공통 검증 설정
-│   ├── input_schema.py        # 사용자별 7개 묶음, 독서 범위 등 입력 검증
-│   ├── output_schema.py       # 개별 결과, 프로필, 평가 정답 형식
-│   ├── taxonomy_v1.py         # 사용자 정의 원본 유지
-│   └── examples/              # 기존 문서용 예시 원본 유지
-├── prompts/
-│   ├── simple_ko.txt          # 개별 분석 한국어 지침
-│   ├── simple_en.txt          # 개별 분석 영어 지침
-│   ├── aggregate_ko.txt       # 프로필 집계 한국어 지침
-│   └── aggregate_en.txt       # 프로필 집계 영어 지침
-├── data/samples/
-│   └── llm_windows.jsonl      # 현재 입력 스키마의 합성 실행 샘플
-├── tests/test_analysis.py     # 모델·API 호출 없는 자동 테스트
-├── analyzer.py               # 공통 프롬프트, 출력 스키마, 원문 근거 검증
-├── config.py                 # 모델별 실험 설정 검증
-├── io.py                     # JSONL 읽기, window·기록 ID 확인
-├── run.py                    # 단일·다중 모델 실행 CLI
-├── requirements.txt
-└── README.md
+|-- core/                    # Inference and orchestration
+|   |-- analyzer.py
+|   `-- pipeline.py
+|-- scripts/                 # CLI commands
+|   |-- run.py
+|   |-- resume.py
+|   |-- evaluate.py          # Metrics and model comparison
+|   |-- profile_summary.py
+|   `-- prepare_profile_input.py
+|-- clients/                 # HTTP adapters
+|-- schemas/                 # Configuration, input/output models, taxonomies
+|-- data/
+|   |-- io.py                # JSONL loading and identity validation
+|   `-- samples/
+|-- configs/                 # Model configuration JSON
+|-- prompts/
+|-- tests/
+|-- requirements.txt
+`-- README.md
 ```
 
 서버 호출 코드는 `clients/`에 있습니다.
@@ -94,10 +81,10 @@ Amazon의 title은 리뷰 제목이므로 책 제목으로 해석하지 않습�
 CSV는 도서 메타데이터이며, 독후감 분석 입력으로 자동 변환하지 않습니다.
 
 ```powershell
-python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/configs/api.json --input ai/analysis/data/samples/amazon_books_50words_500.jsonl --input-format reviews --validate-only
+python -m ai.analysis.scripts.run --config ai/analysis/configs/ollama.json ai/analysis/configs/api.json --input ai/analysis/data/samples/amazon_books_50words_500.jsonl --input-format reviews --validate-only
 
 # 실제 실행: 먼저 설정 파일의 모델명·주소·API 키 환경변수를 준비하세요.
-python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/configs/api.json --input ai/analysis/data/samples/amazon_books_50words_500.jsonl --input-format reviews --output-dir ai/analysis/runs/amazon-50words-001
+python -m ai.analysis.scripts.run --config ai/analysis/configs/ollama.json ai/analysis/configs/api.json --input ai/analysis/data/samples/amazon_books_50words_500.jsonl --input-format reviews --output-dir ai/analysis/runs/amazon-50words-001
 ```
 
 영어 리뷰를 영어 지침으로 비교하려면 모든 모델 설정에서 `prompt_language`를 `en`으로 맞추세요.
@@ -107,13 +94,11 @@ python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/c
 Python 3.10 이상에서 저장소 루트를 기준으로 실행합니다. 로컬 Python에는 Pydantic만 필요합니다.
 Ollama 서버와 모델 설치는 별도로 준비합니다.
 
-Ollama는 [공식 다운로드 페이지](https://ollama.com/download)에서 운영체제에 맞게 설치한 뒤 실행합니다. 서버가 실행 중이 아니라면 별도 터미널에서 `ollama serve`를 실행합니다. 이후 `ollama pull <모델명>`으로 평가할 Llama 또는 Qwen 모델을 다운로드하고, 같은 모델명을 추론 코드의 `--model`에 지정하세요. `<모델명>`은 실제 사용할 모델 태그로 바꿉니다. 자세한 설치·실행 방법은 [공식 빠른 시작 안내](https://docs.ollama.com/quickstart)를 참고하세요.
-
 ```powershell
 Set-Location C:\Users\kaebi\lab\readloop
 python -m pip install -r ai/analysis/requirements.txt
 python -m unittest discover -s ai/analysis/tests -v
-python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/configs/api.json --input ai/analysis/data/samples/llm_windows.jsonl --validate-only
+python -m ai.analysis.scripts.run --config ai/analysis/configs/ollama.json ai/analysis/configs/api.json --input ai/analysis/data/samples/llm_windows.jsonl --validate-only
 ```
 
 `--validate-only`는 API 키, 서버 연결, 실제 모델 존재 여부를 확인하지 않습니다. 과금 요청이나 모델 다운로드도 하지 않습니다.
@@ -149,10 +134,10 @@ Ollama 모델 설정은 `json_schema`를 사용합니다. 서버·모델이 해�
 
 ```powershell
 # 단일 모델
-python -m ai.analysis.run --config ai/analysis/configs/ollama.json --input ai/analysis/data/samples/llm_windows.jsonl --output ai/analysis/runs/local-001.jsonl
+python -m ai.analysis.scripts.run --config ai/analysis/configs/ollama.json --input ai/analysis/data/samples/llm_windows.jsonl --output ai/analysis/runs/local-001.jsonl
 
 # 여러 모델 순차 실행. 유료 API 설정을 포함하면 실제 API 요청이 발생합니다.
-python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/configs/api.json --input ai/analysis/data/samples/llm_windows.jsonl --output-dir ai/analysis/runs/comparison-001
+python -m ai.analysis.scripts.run --config ai/analysis/configs/ollama.json ai/analysis/configs/api.json --input ai/analysis/data/samples/llm_windows.jsonl --output-dir ai/analysis/runs/comparison-001
 ```
 
 모델 간 자원 경쟁을 줄이기 위해 순차 실행합니다. 기존 결과 파일은 덮어쓰지 않습니다.
@@ -176,7 +161,7 @@ python -m ai.analysis.run --config ai/analysis/configs/ollama.json ai/analysis/c
 추론 결과의 review_id와 맞춰 정답을 작성합니다. 이 경우 사용자·window ID와 취향 프로필은 필요하지 않습니다.
 
 ```powershell
-python -m ai.analysis.scripts.04_evaluate --gold path/to/gold.jsonl --predictions ai/analysis/runs/comparison-001/ollama-model-a.jsonl ai/analysis/runs/comparison-001/api-model-a.jsonl --output ai/analysis/runs/comparison-001/report.json
+python -m ai.analysis.scripts.evaluate --gold path/to/gold.jsonl --predictions ai/analysis/runs/comparison-001/ollama-model-a.jsonl ai/analysis/runs/comparison-001/api-model-a.jsonl --output ai/analysis/runs/comparison-001/report.json
 ```
 
 보고서에는 모델별 전체 성공 표본 점수와 **모든 모델이 공통으로 성공한 독후감의 점수**가 함께 나옵니다.
@@ -206,9 +191,11 @@ Macro-F1은 해당 taxonomy의 모든 클래스를 포함하고 분모가 0인 �
 
 Ollama 요청 형식 참고: https://docs.ollama.com/api/chat
 
-## Numbered scripts
+## Analysis modules
 
-01_analysis -> 02_aggregate (optional) -> 03_metrics -> 04_evaluate follows the processing stages.
-01-03 provide callable functions/classes, not independent command-line programs.
-Run analysis with `python -m ai.analysis.run ...` and evaluation with `python -m ai.analysis.scripts.04_evaluate ...`.
-`scripts/__init__.py` provides stable imports for the numbered modules.
+`core/analyzer.py` handles inference, validation, and retries;
+`core/pipeline.py` orchestrates analysis. Executable commands live in `scripts/`.
+`schemas/config.py` validates experiment configuration and `data/io.py` loads JSONL.
+
+Run analysis with `python -m ai.analysis.scripts.run ...` and evaluation with
+`python -m ai.analysis.scripts.evaluate ...`.

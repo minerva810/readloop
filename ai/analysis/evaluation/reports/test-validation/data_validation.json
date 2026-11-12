@@ -1,0 +1,125 @@
+{
+  "input_rows": 42,
+  "gold_rows": 43,
+  "input_users": {
+    "U0001": 14,
+    "U0002": 7,
+    "U0003": 7,
+    "U0004": 7,
+    "U0005": 7
+  },
+  "gold_users": {
+    "U0001": 14,
+    "U0002": 7,
+    "U0003": 7,
+    "U0004": 8,
+    "U0005": 7
+  },
+  "duplicate_input_ids": [],
+  "duplicate_gold_ids": [],
+  "missing_gold": [],
+  "extra_gold": [
+    [
+      "U0004",
+      "R0008"
+    ]
+  ],
+  "aspects_missing_target": 66,
+  "aspects_missing_sentiment": 66,
+  "evidence_arrays": 105,
+  "issues": [
+    {
+      "line": 10,
+      "id": [
+        "U0001",
+        "R0010"
+      ],
+      "error": "evidence absent from input",
+      "evidence": "'그 사람을 알고싶다면, 언어를 들춰보라. 그 속에 모든 것이 있다. 사람의 삶을 확인하는 데 언어보다 강력한 증거는 없다.'"
+    },
+    {
+      "line": 29,
+      "id": [
+        "U0004",
+        "R0001"
+      ],
+      "error": "evidence absent from input",
+      "evidence": "창석과 미영의 사고는 『급류』의 주인공인 해솔과 도담에게 매우 비극적인 사건으로 다가오며, 사고 이후 두 사람의 삶도 절망적으로 느껴졌다."
+    },
+    {
+      "line": 32,
+      "id": [
+        "U0004",
+        "R0004"
+      ],
+      "error": "evidence absent from input",
+      "evidence": "한편 선화와 승주 역시 해솔과 도담이 겪었던 것처럼 깊은 상처를 갖게 되었다는 점에서, 현실에서는 피해자와 가해자가 명확하게 구분되지 않으며 누구나 그 입장이 될 수 있다는 사실을 느끼게 되었다."
+    },
+    {
+      "line": 32,
+      "id": [
+        "U0004",
+        "R0004"
+      ],
+      "error": "evidence absent from input",
+      "evidence": "소방관이 되어 다양한 죽음과 사고를 목격한 해솔이 그날의 비극적인 사고가 자신들에게만 일어나는 일이 아니며, 누구에게나 일어날 수 있는 일이라고 도담에게 말해 주는 장면도 인상적이었다."
+    },
+    {
+      "line": 32,
+      "id": [
+        "U0004",
+        "R0004"
+      ],
+      "error": "evidence absent from input",
+      "evidence": "두 남녀의 사랑을 다룬 소설이라 그런지 책을 읽는 내내 지루하지 않았고, 마지막까지 먹먹한 감정을 느끼며 읽을 수 있었다."
+    },
+    {
+      "line": 34,
+      "id": [
+        "U0004",
+        "R0006"
+      ],
+      "error": "evidence absent from input",
+      "evidence": "사람은 자신이 어떤 환경에서 성장했는지에 따라 세상을 바라보는 방식이 달라질 수 있다. 물론 불우한 환경이 잘못된 행동을 정당화할 수는 없지만, 그 행동이 나타나게 된 원인을 이해하는 것과 잘못을 비판하는 것은 별개의 문제라고 생각한다."
+    },
+    {
+      "line": 34,
+      "id": [
+        "U0004",
+        "R0006"
+      ],
+      "error": "evidence absent from input",
+      "evidence": "다른 사람을 이해한다는 것은 그 사람과 똑같은 감정을 느끼는 것이 아니라, 나와 다른 사람이라는 사실을 인정하는 것에서 시작될 수도 있겠다는 생각이 들었다."
+    },
+    {
+      "line": 36,
+      "id": [
+        "U0004",
+        "R0008"
+      ],
+      "error": "evidence absent from input",
+      "evidence": "결국 중요한 것은 상대방의 입장을 생각하면서도 자신의 기준을 잃지 않고, 서로에게 어떤 영향을 주는지 고민하는 태도라고 생각한다."
+    },
+    {
+      "line": 36,
+      "id": [
+        "U0004",
+        "R0008"
+      ],
+      "error": "evidence absent from input",
+      "evidence": "처음에는 감정을 느끼는 데 어려움을 겪는 한 소년의 성장 이야기라고 생각했지만, 결국 다른 사람을 이해한다는 것이 무엇인지, 인간다움은 어디에서 비롯되는지에 관한 이야기이기도 했다."
+    },
+    {
+      "line": 36,
+      "id": [
+        "U0004",
+        "R0008"
+      ],
+      "error": "evidence absent from input",
+      "evidence": "윤재와 곤이의 모습을 통해 사람을 판단할 때 겉으로 드러나는 행동만으로 그 사람의 내면을 전부 이해했다고 생각해서는 안 된다는 점을 느꼈다."
+    }
+  ],
+  "cli_result": "Evaluation error: 'window_id'",
+  "unit_tests_passed": 9,
+  "note": "Audit only; source and gold were not modified. Existing run review IDs R001 differ from test R0001."
+}

@@ -9,12 +9,12 @@
     "temperature": null,
     "max_tokens": 8192,
     "token_limit_field": "max_completion_tokens",
-    "timeout_seconds": 120,
+    "timeout_seconds": 150,
     "response_format": "json_schema"
   },
   "prompt_language": "ko",
   "input_policy": "review_rating",
   "aggregate_profile": false,
   "batch_analysis": true,
-  "max_retries": 0
+  "max_retries": 1
 }

@@ -3,11 +3,11 @@
     "provider": "ollama",
     "endpoint": "http://localhost:11434/api/chat",
     "model": "REPLACE_WITH_LOCAL_MODEL",
-    "temperature": 0,
-    "max_tokens": 4096,
-    "timeout_seconds": 120,
+    "temperature": null,
+    "max_tokens": 8192,
+    "timeout_seconds": 150,
     "response_format": "json_schema",
-    "context_length": 8192
+    "context_length": 16384
   },
   "prompt_language": "ko",
   "input_policy": "review_rating",
@@ -15,5 +15,5 @@
   "aggregate_profile": false,
   "version": 2,
   "batch_analysis": true,
-  "max_retries": 2
+  "max_retries": 1
 }

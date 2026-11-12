@@ -92,7 +92,7 @@ class APITests(unittest.TestCase):
             self.assertEqual(self.http.post("/v1/reviews/analyze", json={**self.review, **changes}).status_code, 422)
         self.assertTrue(all(not client.calls for client in self.clients))
 
-    def test_window_output_ids_and_evidence_are_validated_without_retry(self):
+    def test_window_output_validation_retries_once(self):
         for problem in ("order", "duplicate", "evidence"):
             clients = []
 
@@ -117,9 +117,9 @@ class APITests(unittest.TestCase):
             http = TestClient(create_app(client_factory=factory))
             response = http.post("/v1/profiles/generate", json=self.batch)
             self.assertEqual(response.status_code, 502, response.text)
-            self.assertEqual(len(clients[0].calls), 1)
+            self.assertEqual(len(clients[0].calls), 2)
 
-    def test_failed_window_schema_is_not_retried(self):
+    def test_failed_window_schema_retries_once(self):
         clients = []
 
         class IncompleteClient(FakeClient):
@@ -135,7 +135,7 @@ class APITests(unittest.TestCase):
         http = TestClient(create_app(client_factory=factory))
         response = http.post("/v1/profiles/generate", json=self.batch)
         self.assertEqual(response.status_code, 502)
-        self.assertEqual(len(clients[0].calls), 1)
+        self.assertEqual(len(clients[0].calls), 2)
 
     def test_model_errors_and_no_partial_response(self):
         for error, status in ((TimeoutError("private"), 504),

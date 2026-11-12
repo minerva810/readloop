@@ -86,9 +86,9 @@ set "READLOOP_CONFIG=ai/analysis/configs/runyourai.json"
 
 ## 출력 형식·모델별 호환성
 
-전용 설정은 `response_format: prompt`를 사용합니다. JSON Schema는 시스템 프롬프트에 전달하지만 라우터에 `response_format` 파라미터를 보내지 않습니다. 응답은 로컬 Pydantic 스키마로 검증하며 Enum·필수 필드·ID 검증을 유지합니다. 따라서 서버 측 Structured Outputs를 지원하지 않는 모델도 같은 호출 형태로 사용할 수 있지만, 모든 모델의 올바른 JSON 출력을 보장하지는 않습니다.
+전용 설정은 모든 모델과 동일하게 `response_format: json_schema`를 사용합니다. 라우터에 `response_format.type=json_schema`, `strict=true`와 JSON Schema를 전달합니다. 응답의 로컬 Pydantic 검증과 Enum·필수 필드·ID 검증도 유지합니다. 라우터와 선택 모델의 Structured Outputs 지원이 필요하며 지원하지 않으면 오류로 처리합니다. 프롬프트 출력 모드로 자동 전환하지 않습니다.
 
-`temperature`는 생략하고 출력 제한은 `max_tokens: 8192`, timeout은 300초입니다. 실제 모델이 다른 토큰 파라미터를 요구하면 이 전용 설정의 `token_limit_field`를 `max_completion_tokens`로 바꿉니다. 서버 측 JSON Schema 지원이 확인된 모델에는 전용 설정의 `response_format`을 `json_schema`로 바꿀 수 있습니다. 해당 변경은 기존 모델 설정에 영향을 주지 않습니다.
+`temperature`는 생략하고 출력 제한은 `max_tokens: 8192`, 호출별 timeout은 150초이며 검증 오류·timeout·연결 오류에 최대 1회 재시도합니다. 재시도 포함 전체 요청은 약 300초와 처리 오버헤드가 걸릴 수 있습니다. 실제 모델이 다른 토큰 파라미터를 요구하면 이 전용 설정의 `token_limit_field`를 `max_completion_tokens`로 바꿉니다. `response_format`은 `json_schema`로 유지합니다.
 
 응답은 Chat Completions 형식의 `choices[0].message.content`에 JSON 문자열을 담고 `finish_reason`이 `stop`이어야 합니다. Markdown 코드 블록, JSON 밖의 설명, 잘린 출력, 거부 응답은 정상 분석으로 처리하지 않습니다. 모델이 반환한 token usage와 response model을 실행 로그에 남깁니다.
 

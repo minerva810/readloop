@@ -16,7 +16,7 @@ $env:OPENAI_API_KEY = "<OpenAI API key>"
 `--model`은 `--config`를 하나 지정한 경우에 사용합니다. 모델 ID를 그대로 전달하며,
 provider·endpoint·생성 옵션은 선택한 설정을 유지합니다. 모델별 지원 옵션은 설정에서 조정하세요.
 OpenAI 설정은 JSON Schema 출력, 평점 참고, taxonomy v2를 사용합니다.
-7개 리뷰 window는 프로필 생성을 포함해 한 번 호출하며 자동 재시도하지 않습니다.
+7개 리뷰 window는 프로필 생성을 포함해 한 번에 처리하며 실패 시 최대 1회 재시도합니다.
 추가 SDK 설치 없이 기존 HTTP 클라이언트를 사용합니다.
 
 공식 요청 형식: [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
@@ -29,7 +29,7 @@ OpenAI 설정은 JSON Schema 출력, 평점 참고, taxonomy v2를 사용합니�
 
 `window=7`은 모델이 한 번에 읽는 독후감 수입니다. CLI의 `AnalysisPipeline`과 REST API는
 `core/analyzer.py`의 `WindowAnalyzer`를 함께 사용합니다. window 요청은 검증 실패를 포함해
-모델을 정확히 1회 호출하며 자동 재시도하지 않습니다.
+모델 최초 호출 실패 시 최대 1회 재시도합니다.
 
 ## 설치와 실행
 
@@ -115,11 +115,11 @@ Ollama와 Chat Completions 호환 provider를 지원합니다.
 | `prompt_language` | `ko` 또는 `en` |
 | `input_policy` | `review_only`: 평점 제외. `review_rating`: 평점 참고 |
 | `llm.model`, `llm.endpoint` | 모델명과 추론 HTTP 주소 |
-| `llm.response_format` | `json_schema` 또는 `prompt` |
-| `llm.max_tokens` | 전체 window 응답의 출력 한도. 기본 4096 |
-| `llm.context_length` | Ollama 컨텍스트 크기. 기본 8192 |
-| `llm.timeout_seconds` | 모델 호출 제한. 기본 120초 |
-| `max_retries` | 독립 리뷰 모드와 별도 유틸리티에만 적용. window 호출의 유효 값은 항상 0 |
+| `llm.response_format` | `json_schema` 필수. Ollama format / API strict JSON Schema 사용 |
+| `llm.max_tokens` | 전체 window 응답의 출력 한도. 공통 8192 |
+| `llm.context_length` | Ollama 설정은 16384. API 모델은 제공자 한도 사용 |
+| `llm.timeout_seconds` | 호출별 제한. 공통 150초 |
+| `max_retries` | 단건·window 공통 1. 최초 호출 포함 최대 2회 |
 | `batch_analysis`, `aggregate_profile` | 과거 설정 호환용. window는 값과 관계없이 세 결과를 함께 생성 |
 
 `aggregate_profile: true`와 `batch_analysis: false` 조합에서는 과거 소비자를 위해 `output.preference_profile`에

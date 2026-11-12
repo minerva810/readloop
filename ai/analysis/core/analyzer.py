@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+from urllib.error import URLError
 from pydantic import ValidationError
 from ai.analysis.schemas.output_schema import NaturalLanguageProfile, get_window_schema
 from ai.analysis.schemas.output_schema import get_schemas, get_generation_schema
@@ -59,7 +60,7 @@ def generate_validated(client, system, payload, schema, retries=0, validate=None
             if validate:
                 validate(result)
             return result
-        except (ValueError, ValidationError) as exc:
+        except (ValueError, ValidationError, TimeoutError, URLError) as exc:
             for trace in client.traces[start:]:
                 trace.update(status="error", error_type=type(exc).__name__, validation_error=str(exc))
             if attempt == retries:
@@ -71,9 +72,10 @@ def generate_validated(client, system, payload, schema, retries=0, validate=None
 
 
 class WindowAnalyzer:
-    def __init__(self, client, language="ko", version=2, input_policy="review_rating"):
+    def __init__(self, client, language="ko", version=2, input_policy="review_rating", max_retries=0):
         self.client = client
         self.input_policy = input_policy
+        self.max_retries = max_retries
         self.schema = get_window_schema(version)
         base = LLMAnalyzer(client, language, version, input_policy, batch_analysis=True)
         self.system = base.system + "\n\n" + (
@@ -123,12 +125,12 @@ class WindowAnalyzer:
         payload = self.payload(user_id, reviews, existing_profile)
         trace_start = len(self.client.traces)
         try:
-            # No retries: a window is exactly one inference request, even on invalid output.
-            return self.validate(self.client.generate(self.system, payload, self.schema), reviews)
+            return generate_validated(self.client, self.system, payload, self.schema,
+                                      self.max_retries, lambda result: self.validate(result, reviews))
         except Exception as exc:
             for trace in self.client.traces[trace_start:]:
                 trace.update(status="error", error_type=type(exc).__name__)
             raise
         finally:
             for trace in self.client.traces[trace_start:]:
-                trace.update(stage="window", attempt=1)
+                trace.update(stage="window")

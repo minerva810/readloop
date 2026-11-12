@@ -46,7 +46,7 @@ def run_experiment(config, windows, input_path, output_path, input_format="windo
     info = metadata(config, input_path)
     info["input_format"] = input_format
     info["execution_mode"] = "window_once" if input_format == "windows" else "single_review"
-    info["retries"] = 0 if input_format == "windows" else config.max_retries
+    info["retries"] = config.max_retries
     if resume_path is not None:
         info["resumed_from_sha256"] = digest(resume_path.read_bytes())
     failures = 0

@@ -37,7 +37,7 @@ class AnalysisService:
 
     def profile(self, request):
         worker = WindowAnalyzer(self.client, self.config.prompt_language, version=2,
-                                input_policy="review_rating")
+                                input_policy="review_rating", max_retries=self.config.max_retries)
         result = worker.analyze(request.user_id, request.reviews, request.existing_profile)
         results = []
         for source, row in zip(request.reviews, result.review_analyses):

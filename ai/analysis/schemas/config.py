@@ -10,11 +10,11 @@ class LLMConfig(StrictModel):
     endpoint_env: str | None = Field(default=None, min_length=1)
     model: str = Field(min_length=1)
     api_key_env: str | None = None
-    temperature: float | None = Field(default=0, ge=0, le=2)
-    max_tokens: int = Field(default=4096, ge=1)
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    max_tokens: int = Field(default=8192, ge=1)
     token_limit_field: Literal["max_tokens", "max_completion_tokens"] = "max_tokens"
-    timeout_seconds: float = Field(default=120, gt=0)
-    response_format: Literal["prompt", "json_schema"] = "prompt"
+    timeout_seconds: float = Field(default=150, gt=0)
+    response_format: Literal["json_schema"] = "json_schema"
     context_length: int | None = Field(default=None, ge=1)
 
     @field_validator("endpoint")
@@ -40,7 +40,7 @@ class ExperimentConfig(StrictModel):
     input_policy: Literal["review_only", "review_rating"] = "review_only"
     aggregate_profile: bool = True
     batch_analysis: bool = False
-    max_retries: int = Field(default=0, ge=0, le=3)
+    max_retries: int = Field(default=1, ge=0, le=3)
 
 
     @field_validator("version", mode="before")

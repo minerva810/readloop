@@ -1,0 +1,62 @@
+{
+  "user_id": "45442cc0-5c37-4cbe-b9b4-4795374b2172",
+  "window_id": "5e1304a3-b7d7-4087-b962-c7e445b98853",
+  "review_analyses": [
+    {
+      "aspects": [],
+      "emotions": [],
+      "review_id": "2780a30b-1cf0-49c6-9e68-77d34927515e",
+      "sentiment": "neutral",
+      "reader_responses": []
+    },
+    {
+      "aspects": [],
+      "emotions": [],
+      "review_id": "29ca65f2-7a4a-46a3-8680-6408362457a8",
+      "sentiment": "neutral",
+      "reader_responses": []
+    },
+    {
+      "aspects": [],
+      "emotions": [],
+      "review_id": "31a57ba2-63ec-456f-bbcd-4b3f23eac8ba",
+      "sentiment": "neutral",
+      "reader_responses": []
+    },
+    {
+      "aspects": [],
+      "emotions": [],
+      "review_id": "3ac6bc7d-a6fa-436d-916a-4aa5e625d414",
+      "sentiment": "neutral",
+      "reader_responses": []
+    },
+    {
+      "aspects": [],
+      "emotions": [],
+      "review_id": "8572a884-3048-4d29-8a25-a9f23fcabafe",
+      "sentiment": "neutral",
+      "reader_responses": []
+    },
+    {
+      "aspects": [],
+      "emotions": [],
+      "review_id": "8e914ddd-9394-4ee0-b3d2-b13ecb4fee94",
+      "sentiment": "neutral",
+      "reader_responses": []
+    },
+    {
+      "aspects": [],
+      "emotions": [],
+      "review_id": "daca169d-24be-45fe-bdf5-56cf565ba73a",
+      "sentiment": "neutral",
+      "reader_responses": []
+    }
+  ],
+  "preference_profile": {
+    "summary": "입출력 연결 확인용 모의 결과입니다. 7개 기록을 정상적으로 전달받았습니다. 실제 모델을 실행하지 않아 취향을 추론하지 않았습니다.",
+    "disliked_aspects": [],
+    "preferred_topics": [],
+    "preferred_aspects": [],
+    "preferred_emotions": []
+  }
+}

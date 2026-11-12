@@ -1,0 +1,104 @@
+{
+  "reviews": [
+    {
+      "date": "2026-10-05",
+      "title": "연결 검증용 가상 도서",
+      "author": "테스트 작가",
+      "rating": 4,
+      "review": "4번째 테스트 독서 기록입니다. 주인공의 선택을 보며 내 경험을 생각했습니다.",
+      "book_id": "manual-1796cbf2-2ecd-460f-8cef-ea57d1100db1",
+      "user_id": "45442cc0-5c37-4cbe-b9b4-4795374b2172",
+      "review_id": "2780a30b-1cf0-49c6-9e68-77d34927515e",
+      "page_range": {
+        "end": 40,
+        "start": 30
+      }
+    },
+    {
+      "date": "2026-10-05",
+      "title": "연결 검증용 가상 도서",
+      "author": "테스트 작가",
+      "rating": 4,
+      "review": "3번째 테스트 독서 기록입니다. 주인공의 선택을 보며 내 경험을 생각했습니다.",
+      "book_id": "manual-1796cbf2-2ecd-460f-8cef-ea57d1100db1",
+      "user_id": "45442cc0-5c37-4cbe-b9b4-4795374b2172",
+      "review_id": "29ca65f2-7a4a-46a3-8680-6408362457a8",
+      "page_range": {
+        "end": 30,
+        "start": 20
+      }
+    },
+    {
+      "date": "2026-10-05",
+      "title": "연결 검증용 가상 도서",
+      "author": "테스트 작가",
+      "rating": 4,
+      "review": "1번째 테스트 독서 기록입니다. 주인공의 선택을 보며 내 경험을 생각했습니다.",
+      "book_id": "manual-1796cbf2-2ecd-460f-8cef-ea57d1100db1",
+      "user_id": "45442cc0-5c37-4cbe-b9b4-4795374b2172",
+      "review_id": "31a57ba2-63ec-456f-bbcd-4b3f23eac8ba",
+      "page_range": {
+        "end": 10,
+        "start": 1
+      }
+    },
+    {
+      "date": "2026-10-05",
+      "title": "연결 검증용 가상 도서",
+      "author": "테스트 작가",
+      "rating": 4,
+      "review": "2번째 테스트 독서 기록입니다. 주인공의 선택을 보며 내 경험을 생각했습니다.",
+      "book_id": "manual-1796cbf2-2ecd-460f-8cef-ea57d1100db1",
+      "user_id": "45442cc0-5c37-4cbe-b9b4-4795374b2172",
+      "review_id": "3ac6bc7d-a6fa-436d-916a-4aa5e625d414",
+      "page_range": {
+        "end": 20,
+        "start": 10
+      }
+    },
+    {
+      "date": "2026-10-05",
+      "title": "연결 검증용 가상 도서",
+      "author": "테스트 작가",
+      "rating": 4,
+      "review": "6번째 테스트 독서 기록입니다. 주인공의 선택을 보며 내 경험을 생각했습니다.",
+      "book_id": "manual-1796cbf2-2ecd-460f-8cef-ea57d1100db1",
+      "user_id": "45442cc0-5c37-4cbe-b9b4-4795374b2172",
+      "review_id": "8572a884-3048-4d29-8a25-a9f23fcabafe",
+      "page_range": {
+        "end": 60,
+        "start": 50
+      }
+    },
+    {
+      "date": "2026-10-05",
+      "title": "연결 검증용 가상 도서",
+      "author": "테스트 작가",
+      "rating": 4,
+      "review": "7번째 테스트 독서 기록입니다. 주인공의 선택을 보며 내 경험을 생각했습니다.",
+      "book_id": "manual-1796cbf2-2ecd-460f-8cef-ea57d1100db1",
+      "user_id": "45442cc0-5c37-4cbe-b9b4-4795374b2172",
+      "review_id": "8e914ddd-9394-4ee0-b3d2-b13ecb4fee94",
+      "page_range": {
+        "end": 70,
+        "start": 60
+      }
+    },
+    {
+      "date": "2026-10-05",
+      "title": "연결 검증용 가상 도서",
+      "author": "테스트 작가",
+      "rating": 4,
+      "review": "5번째 테스트 독서 기록입니다. 주인공의 선택을 보며 내 경험을 생각했습니다.",
+      "book_id": "manual-1796cbf2-2ecd-460f-8cef-ea57d1100db1",
+      "user_id": "45442cc0-5c37-4cbe-b9b4-4795374b2172",
+      "review_id": "daca169d-24be-45fe-bdf5-56cf565ba73a",
+      "page_range": {
+        "end": 50,
+        "start": 40
+      }
+    }
+  ],
+  "user_id": "45442cc0-5c37-4cbe-b9b4-4795374b2172",
+  "window_id": "5e1304a3-b7d7-4087-b962-c7e445b98853"
+}

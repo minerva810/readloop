@@ -1,0 +1,16 @@
+[
+  {
+    "isbn": "TEST-ONLY-DO-NOT-IMPORT",
+    "book": {
+      "isbn": "TEST-ONLY-DO-NOT-IMPORT",
+      "title": "허가받은 도서 제목",
+      "author": "저자",
+      "publisher": "출판사",
+      "published": "2026",
+      "description": "이용 권한이 확인된 소개문",
+      "thumbnail": "",
+      "genre": "소설",
+      "pages": null
+    }
+  }
+]

@@ -1,0 +1,21 @@
+{
+  "rows": 1205,
+  "unique_isbn": 1205,
+  "embedding_shape": [
+    1205,
+    768
+  ],
+  "embedding_dtype": "float32",
+  "metadata_rows": 1205,
+  "finite_vectors": true,
+  "description_sources": {
+    "existing": 422,
+    "api_empty": 56,
+    "api": 727
+  },
+  "files": {
+    "data\\embeddings\\book_embeddings.npy": "5dea5962556c12a30bff384449599f4eaa7b9b28e5c8e736a84fc828010e8f41",
+    "data\\embeddings\\book_metadata.csv": "15b046267b1817f3c366533f87be9445dd7fb836dbed4e1dd0291ff3cb106ab0",
+    "data\\processed\\books_with_description_final.csv": "f897ca5ec8110ffa64ae78ae746ee2b6548585eeaea9fba0f5b359113dc2a8aa"
+  }
+}

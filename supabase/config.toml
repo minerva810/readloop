@@ -1,0 +1,14 @@
+project_id = "readloop"
+
+[functions.readloop]
+entrypoint = "./functions/readloop/serve.ts"
+# The handler verifies every bearer token with auth.getUser before any action.
+# This supports publishable keys and newer signing keys without legacy gateway JWT checks.
+verify_jwt = false
+
+[auth]
+minimum_password_length = 8
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true

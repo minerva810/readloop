@@ -1,0 +1,102 @@
+{
+  "status": "error",
+  "user_id": "6d296268-e8a7-47a5-b039-54006ea94944",
+  "metadata": {
+    "mock": true,
+    "config": {
+      "aggregate_profile": false
+    },
+    "retries": 0,
+    "experiment": "readloop-mock",
+    "started_at": "2026-10-05T11:29:45.780Z",
+    "input_format": "windows",
+    "format_version": 2
+  },
+  "llm_calls": [],
+  "window_id": "787b3336-64be-4843-9ab5-1b89fbc3049d",
+  "profile_status": "skipped",
+  "review_results": [
+    {
+      "status": "ok",
+      "analysis": {
+        "aspects": [],
+        "emotions": [],
+        "review_id": "0eabb2e8-0aa4-4cfc-92be-b3bcb4bcaa8d",
+        "sentiment": "neutral",
+        "reader_responses": []
+      },
+      "review_id": "0eabb2e8-0aa4-4cfc-92be-b3bcb4bcaa8d",
+      "latency_seconds": 0
+    },
+    {
+      "status": "ok",
+      "analysis": {
+        "aspects": [],
+        "emotions": [],
+        "review_id": "26cbdb70-9339-4393-9a85-405119319060",
+        "sentiment": "neutral",
+        "reader_responses": []
+      },
+      "review_id": "26cbdb70-9339-4393-9a85-405119319060",
+      "latency_seconds": 0
+    },
+    {
+      "status": "ok",
+      "analysis": {
+        "aspects": [],
+        "emotions": [],
+        "review_id": "4a240519-6da1-49eb-8170-f55f91480728",
+        "sentiment": "neutral",
+        "reader_responses": []
+      },
+      "review_id": "4a240519-6da1-49eb-8170-f55f91480728",
+      "latency_seconds": 0
+    },
+    {
+      "status": "ok",
+      "analysis": {
+        "aspects": [],
+        "emotions": [],
+        "review_id": "4e4bd1b5-7bcd-48a3-992b-fa22ddac5534",
+        "sentiment": "neutral",
+        "reader_responses": []
+      },
+      "review_id": "4e4bd1b5-7bcd-48a3-992b-fa22ddac5534",
+      "latency_seconds": 0
+    },
+    {
+      "status": "ok",
+      "analysis": {
+        "aspects": [],
+        "emotions": [],
+        "review_id": "91f6e5c7-e36a-4bc3-ac54-e8d7b38c7676",
+        "sentiment": "neutral",
+        "reader_responses": []
+      },
+      "review_id": "91f6e5c7-e36a-4bc3-ac54-e8d7b38c7676",
+      "latency_seconds": 0
+    },
+    {
+      "status": "ok",
+      "analysis": {
+        "aspects": [],
+        "emotions": [],
+        "review_id": "961252ef-bdd2-486b-aeb1-39a5ea2b2bc1",
+        "sentiment": "neutral",
+        "reader_responses": []
+      },
+      "review_id": "961252ef-bdd2-486b-aeb1-39a5ea2b2bc1",
+      "latency_seconds": 0
+    },
+    {
+      "error": {
+        "type": "MockReviewError",
+        "message": "연결 검증용 개별 실패입니다. 원문은 보존됩니다."
+      },
+      "status": "error",
+      "review_id": "cefd9770-dbed-4bc8-bcee-96f0c8ffa4b4",
+      "latency_seconds": 0
+    }
+  ],
+  "latency_seconds": 0
+}

@@ -27,9 +27,10 @@ class AnalysisPipeline:
     def analyze_review(self, source):
         started = perf_counter()
         trace_start = len(self.client.traces)
-        record = {"review_id": source.review_id}
+        record = {"review_id": source.review_id, "input_type": source.input_type}
         try:
-            result = self.analyzer.analyze(source.review, source.rating)
+            result = self.analyzer.analyze(source.review, source.rating,
+                                           input_type=source.input_type, qna=source.qna)
             review = self.review_schema(review_id=source.review_id, **result.model_dump())
             record.update(status="ok", analysis=review.model_dump(mode="json"))
         except Exception as exc:
@@ -80,7 +81,9 @@ class AnalysisPipeline:
             records = []
             for row in generated.review_analyses:
                 review = self.window_review_schema(review_id=row.review_id, **row.analysis.model_dump())
-                record = {"review_id": row.review_id, "status": "ok", "analysis": review.model_dump(mode="json")}
+                source = next(r for r in window.reviews if r.review_id == row.review_id)
+                record = {"review_id": row.review_id, "input_type": source.input_type,
+                          "status": "ok", "analysis": review.model_dump(mode="json")}
                 if reused:
                     record["reused"] = True
                 records.append(record)

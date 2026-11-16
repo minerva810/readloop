@@ -1,7 +1,9 @@
 from datetime import date as Date
+from typing import Literal
 from pydantic import Field, model_validator
 from .common import StrictModel
 from .output_schema import NaturalLanguageProfile
+from ai.qa.schemas import QAAnswersInput
 
 WINDOW_SIZE = 7
 
@@ -17,15 +19,35 @@ class PageRange(StrictModel):
         return self
 
 
-class ReviewInput(StrictModel):
+class AnalysisContent(StrictModel):
+    """Exactly one user-authored source; review is the backward-compatible default."""
+    input_type: Literal["review", "qna"] = "review"
+    review: str | None = Field(default=None, min_length=1)
+    qna: QAAnswersInput | None = None
+
+    @model_validator(mode="after")
+    def selected_source(self):
+        if self.input_type == "review":
+            if self.review is None or self.qna is not None:
+                raise ValueError("review input requires review and must not include qna")
+        elif self.qna is None or self.review is not None:
+            raise ValueError("qna input requires qna and must not include review")
+        return self
+
+    def analysis_content(self):
+        if self.input_type == "review":
+            return {"review": self.review}
+        return {"input_type": "qna", "qna_answers": self.qna.analysis_answers()}
+
+
+class ReviewInput(AnalysisContent):
     review_id: str = Field(min_length=1)
     title: str
     author: str
-    # Optional metadata; inference uses only review text and rating.
+    # Optional metadata; inference uses the selected user-authored content and rating.
     page_range: PageRange | None = None
     date: Date | None = None
     rating: float = Field(ge=1, le=5)
-    review: str = Field(min_length=1)
     user_id: str | None = None
     book_id: str | None = None
 
@@ -48,9 +70,8 @@ class AnalysisInput(StrictModel):
         return self
 
 
-class DatasetReview(StrictModel):
+class DatasetReview(AnalysisContent):
     """An independent benchmark review, with no asserted user ownership."""
     review_id: str = Field(min_length=1)
-    review: str = Field(min_length=1)
 
     rating: float | None = Field(default=None, ge=1, le=5)

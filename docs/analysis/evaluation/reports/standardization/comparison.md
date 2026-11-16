@@ -151,9 +151,9 @@ Luna는 Sol보다 TP가 1개 적지만 FP가 4개 적어 Micro-F1이 79.52%로 �
 
 ## 원본 보고서
 
-- [Llama 지표](llama/metrics.json) · [오류](llama/review_errors.csv) · [정성 검토](llama/summary.md)
-- [Qwen 지표](qwen/metrics.json) · [오류](qwen/review_errors.csv) · [정성 검토](qwen/summary.md)
-- [Gemma3 지표](gemma3/metrics.json) · [오류](gemma3/review_errors.csv) · [정성 검토](gemma3/summary.md)
-- [Gemma4 지표](gemma4/metrics.json) · [오류](gemma4/review_errors.csv) · [정성 검토](gemma4/summary.md)
-- [Luna 지표](gpt6-luna/metrics.json) · [오류](gpt6-luna/review_errors.csv) · [정성 검토](gpt6-luna/summary.md)
-- [Sol 지표](gpt6-sol/metrics.json) · [오류](gpt6-sol/review_errors.csv) · [정성 검토](gpt6-sol/summary.md)
+- [Llama 지표](../../../../../ai/analysis/evaluation/reports/standardization/llama/metrics.json) · [오류](../../../../../ai/analysis/evaluation/reports/standardization/llama/review_errors.csv) · [정성 검토](llama/summary.md)
+- [Qwen 지표](../../../../../ai/analysis/evaluation/reports/standardization/qwen/metrics.json) · [오류](../../../../../ai/analysis/evaluation/reports/standardization/qwen/review_errors.csv) · [정성 검토](qwen/summary.md)
+- [Gemma3 지표](../../../../../ai/analysis/evaluation/reports/standardization/gemma3/metrics.json) · [오류](../../../../../ai/analysis/evaluation/reports/standardization/gemma3/review_errors.csv) · [정성 검토](gemma3/summary.md)
+- [Gemma4 지표](../../../../../ai/analysis/evaluation/reports/standardization/gemma4/metrics.json) · [오류](../../../../../ai/analysis/evaluation/reports/standardization/gemma4/review_errors.csv) · [정성 검토](gemma4/summary.md)
+- [Luna 지표](../../../../../ai/analysis/evaluation/reports/standardization/gpt6-luna/metrics.json) · [오류](../../../../../ai/analysis/evaluation/reports/standardization/gpt6-luna/review_errors.csv) · [정성 검토](gpt6-luna/summary.md)
+- [Sol 지표](../../../../../ai/analysis/evaluation/reports/standardization/gpt6-sol/metrics.json) · [오류](../../../../../ai/analysis/evaluation/reports/standardization/gpt6-sol/review_errors.csv) · [정성 검토](gpt6-sol/summary.md)

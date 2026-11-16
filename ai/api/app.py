@@ -33,7 +33,9 @@ class AnalysisService:
 
     def analyze(self, review):
         return AnalyzedReview(review_id=review.review_id, book_id=review.book_id,
-                              analysis=self.analyzer.analyze(review.review, review.rating))
+                              input_type=review.input_type,
+                              analysis=self.analyzer.analyze(review.review, review.rating,
+                                                             input_type=review.input_type, qna=review.qna))
 
     def profile(self, request):
         worker = WindowAnalyzer(self.client, self.config.prompt_language, version=2,
@@ -42,6 +44,7 @@ class AnalysisService:
         results = []
         for source, row in zip(request.reviews, result.review_analyses):
             results.append(AnalyzedReview(review_id=source.review_id, book_id=source.book_id,
+                                          input_type=source.input_type,
                                           analysis=row.analysis))
         profile = NaturalLanguageProfile(user_id=request.user_id, summary=result.profile.summary)
         return ProfileResponse(user_id=request.user_id, review_analyses=results,

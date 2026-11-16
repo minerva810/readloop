@@ -45,7 +45,7 @@ ollama pull qwen3:8b
 
 입력·설정만 검증하려면 `--validate-only`를 추가합니다. 이 경우 모델 호출과 결과 파일 생성은 없습니다.
 기존 출력 파일은 덮어쓰지 않으므로 실행마다 다른 출력 경로를 사용합니다.
-백엔드 REST 연동은 [API 문서](../api/README.md)를 참고하세요.
+백엔드 REST 연동은 [API 문서](../Backend_mapping.md)를 참고하세요.
 
 ## Window 입력 JSONL
 

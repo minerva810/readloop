@@ -93,9 +93,9 @@ Gemma3의 timeout과 Gemma4의 출력·컨텍스트 예산을 조정해 다시 �
 
 ## 원본 보고서
 
-- [Llama](llama_no_evidence/metrics.json), [오류 로그](llama_no_evidence/review_errors.csv), [정성 검토](llama_no_evidence/summary.md)
-- [Qwen](qwen_no_evidence/metrics.json), [오류 로그](qwen_no_evidence/review_errors.csv), [정성 검토](qwen_no_evidence/summary.md)
-- [Gemma3](gemma3_no_evidence/metrics.json), [오류 로그](gemma3_no_evidence/review_errors.csv)
-- [Gemma4](gemma4_no_evidence/metrics.json), [오류 로그](gemma4_no_evidence/review_errors.csv)
-- [GPT-6 Luna](gpt6-luna_no_evidence/metrics.json), [오류 로그](gpt6-luna_no_evidence/review_errors.csv), [정성 검토](gpt6-luna_no_evidence/summary.md)
-- [GPT-6 Sol](gpt6-sol_no_evidence/metrics.json), [오류 로그](gpt6-sol_no_evidence/review_errors.csv), [정성 검토](gpt6-sol_no_evidence/summary.md)
+- [Llama](../../../../ai/analysis/evaluation/reports/llama_no_evidence/metrics.json), [오류 로그](../../../../ai/analysis/evaluation/reports/llama_no_evidence/review_errors.csv), [정성 검토](llama_no_evidence/summary.md)
+- [Qwen](../../../../ai/analysis/evaluation/reports/qwen_no_evidence/metrics.json), [오류 로그](../../../../ai/analysis/evaluation/reports/qwen_no_evidence/review_errors.csv), [정성 검토](qwen_no_evidence/summary.md)
+- [Gemma3](../../../../ai/analysis/evaluation/reports/gemma3_no_evidence/metrics.json), [오류 로그](../../../../ai/analysis/evaluation/reports/gemma3_no_evidence/review_errors.csv)
+- [Gemma4](../../../../ai/analysis/evaluation/reports/gemma4_no_evidence/metrics.json), [오류 로그](../../../../ai/analysis/evaluation/reports/gemma4_no_evidence/review_errors.csv)
+- [GPT-6 Luna](../../../../ai/analysis/evaluation/reports/gpt6-luna_no_evidence/metrics.json), [오류 로그](../../../../ai/analysis/evaluation/reports/gpt6-luna_no_evidence/review_errors.csv), [정성 검토](gpt6-luna_no_evidence/summary.md)
+- [GPT-6 Sol](../../../../ai/analysis/evaluation/reports/gpt6-sol_no_evidence/metrics.json), [오류 로그](../../../../ai/analysis/evaluation/reports/gpt6-sol_no_evidence/review_errors.csv), [정성 검토](gpt6-sol_no_evidence/summary.md)

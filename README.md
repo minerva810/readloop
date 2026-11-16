@@ -1,6 +1,7 @@
 # ReadLoop LLM-only analysis
 
-REST API 실행 및 백엔드 연동: [AI API 문서](ai/api/README.md).
+문서 목록: [docs](docs/README.md). REST API 실행 및 백엔드 연동: [Backend mapping](docs/Backend_mapping.md).
+분석 변경 이력: [버전 관리](docs/VERSION_HISTORY.md) — ver.1 taxonomy1, ver.2 taxonomy2, ver.2.1 no_evidence.
 
 같은 사용자의 독후감 7개 또는 독립적인 리뷰 데이터셋을 LLM으로 분석하고, 여러 모델의 성능을 동일한 데이터로 비교합니다.
 Ollama 로컬 서버와 Chat Completions 호환 유료 API를 지원합니다. 모델명과 주소는 설정 파일에서 지정합니다.
@@ -20,7 +21,7 @@ Ollama 로컬 서버와 Chat Completions 호환 유료 API를 지원합니다. �
 한 설정의 모델이 7개 본문을 동시에 읽고 분석·집계·프로필을 같은 응답에서 반환합니다.
 평점은 `input_policy`에 따라 참고하고, 제목·저자·페이지는 모델 입력에서 제외합니다.
 프롬프트 언어와 입력 데이터도 같게 두면 모델 교체에 따른 차이를 비교할 수 있습니다.
-window 모드는 기존 플래그와 관계없이 세 결과를 모두 생성합니다. 상세 실행·갱신 방법은 [분석 문서](ai/analysis/README.md)를 참고하세요.
+window 모드는 기존 플래그와 관계없이 세 결과를 모두 생성합니다. 상세 실행·갱신 방법은 [분석 문서](docs/analysis/README.md)를 참고하세요.
 
 ## 구조와 파일
 

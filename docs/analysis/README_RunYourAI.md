@@ -67,7 +67,7 @@ python -m ai.analysis.evaluation.evaluate ^
   --gold ai/analysis/data/test/gold.jsonl ^
   --predictions ai/analysis/runs/runyourai/gpt-6-sol.jsonl ^
   --model openai/gpt-6-sol ^
-  --output ai/analysis/evaluation/reports/runyourai_gpt6sol
+  --output docs/analysis/evaluation/reports/runyourai_gpt6sol
 ```
 
 `metrics.json`, `review_errors.csv`, `summary.md`가 생성됩니다. 별도 `--no-evidence` 옵션은 필요 없습니다.

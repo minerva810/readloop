@@ -41,9 +41,11 @@ def load_reviews(path):
         if not isinstance(row, dict):
             raise ValueError(f"Review row {number} must be an object")
         body = row.get("review", row.get("text"))
-        if body is None:
+        if body is None and row.get("input_type", "review") == "review":
             raise ValueError(f"Review row {number} needs review or text")
-        item = DatasetReview(review_id=row.get("review_id", f"row-{number:06d}"), review=body, rating=row.get("rating"))
+        item = DatasetReview(review_id=row.get("review_id", f"row-{number:06d}"), review=body,
+                             rating=row.get("rating"), input_type=row.get("input_type", "review"),
+                             qna=row.get("qna"))
         if item.review_id in seen:
             raise ValueError(f"Duplicate review_id: {item.review_id}")
         seen.add(item.review_id)

@@ -3,15 +3,16 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from ai.analysis.schemas.common import StrictModel
+from ai.analysis.schemas.input_schema import AnalysisContent
 from ai.analysis.schemas.output_schema import NaturalLanguageProfile, get_batch_schemas
 
 schemas = get_batch_schemas(2)
 
 
-class Review(StrictModel):
+class Review(AnalysisContent):
     review_id: str = Field(min_length=1, max_length=128)
     book_id: str | None = Field(default=None, min_length=1, max_length=128)
-    review: str = Field(min_length=1, max_length=12000)
+    review: str | None = Field(default=None, min_length=1, max_length=12000)
     rating: float | None = Field(default=None, ge=1, le=5)
 
 
@@ -43,6 +44,7 @@ class ModelInfo(StrictModel):
 class AnalyzedReview(StrictModel):
     review_id: str
     book_id: str | None
+    input_type: Literal["review", "qna"] = "review"
     analysis: schemas.ReviewResult
 
 

@@ -67,7 +67,7 @@ Taxonomy v2가 기본입니다 (`--taxonomy-version 1`로 변경 가능). 실패
 프로젝트 루트에서 실행합니다. 아래 `test_42_no_evidence.jsonl`은 새 예측 경로 예시입니다.
 
 ```cmd
-python -m ai.analysis.evaluation.evaluate --input ai/analysis/data/test/input.jsonl --gold ai/analysis/data/test/gold.jsonl --predictions ai/analysis/runs/qwen3-8b/test_42_no_evidence.jsonl --model qwen3:8b --output ai/analysis/evaluation/reports/qwen-no-evidence
+python -m ai.analysis.evaluation.evaluate --input ai/analysis/data/test/input.jsonl --gold ai/analysis/data/test/gold.jsonl --predictions ai/analysis/runs/qwen3-8b/test_42_no_evidence.jsonl --model qwen3:8b --output docs/analysis/evaluation/reports/qwen-no-evidence
 ```
 
 4개 모델 비교는 `--predictions`에 파일 4개, `--model`에 같은 순서의 실제 모델 태그 4개를 전달합니다. 출력 스키마·프롬프트 변경으로 fingerprint가 달라지면 이전 윈도우는 `--resume`에서도 재생성됩니다.

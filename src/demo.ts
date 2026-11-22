@@ -107,7 +107,7 @@ export const demoBooks: Book[] = [
 export function initialDemo(): Snapshot {
   return {
     profile: {
-      name: '서연',
+      name: '이름',
       age_range: '',
       gender: '',
       favorite_genres: ['소설', '에세이'],

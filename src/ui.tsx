@@ -1,28 +1,29 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import React from 'react';
 import {
   ActivityIndicator,
   Image,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   TextInputProps,
-  View,
+  View
 } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Book } from './domain';
+
 export const C = {
-  paper: '#191815',
-  ink: '#E9E1D5',
-  muted: '#B2A89B',
-  line: '#443A30',
-  accent: '#B49370',
-  sage: '#A3B49F',
-  sageLight: '#2F382E',
-  navy: '#C9A77A',
-  white: '#29241F',
+  paper: '#F5E9D8',
+  ink: '#493326',
+  muted: '#89654C',
+  line: '#B2B995',
+  accent: '#D99560',
+  sage: '#59634F',
+  sageLight: '#B2B995',
+  navy: '#89654C',
+  white: '#F5E9D8',
 };
+
 export const serif = 'CormorantGaramond_500Medium';
 export function Icon({
   name,
@@ -62,7 +63,7 @@ export function Button({
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={secondary ? C.ink : '#191815'} />
+        <ActivityIndicator color={C.ink} />
       ) : (
         <Text style={[s.buttonText, secondary && { color: C.ink }]}>{title}</Text>
       )}
@@ -95,7 +96,7 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
       <Text style={s.label}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
-        placeholderTextColor="#AAA49B"
+        placeholderTextColor={C.muted}
         {...props}
         style={[s.input, props.multiline && { height: 155, textAlignVertical: 'top' }, props.style]}
       />
@@ -286,13 +287,13 @@ export const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  secondary: { backgroundColor: '#352D26' },
-  buttonText: { color: '#191815', fontSize: 13, fontWeight: '600' },
+  secondary: { backgroundColor: C.white },
+  buttonText: { color: C.ink, fontSize: 13, fontWeight: '600' },
   iconButton: {
     height: 44,
     width: 44,
     borderRadius: 24,
-    backgroundColor: '#352D26',
+    backgroundColor: C.sage,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -300,12 +301,12 @@ export const s = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 9,
     borderRadius: 20,
-    backgroundColor: '#352D26',
+    backgroundColor: C.sage,
     minHeight: 38,
     justifyContent: 'center',
   },
   pillText: { fontSize: 11, color: C.muted },
-  progress: { height: 3, backgroundColor: '#443A30', borderRadius: 5, overflow: 'hidden' },
+  progress: { height: 3, backgroundColor:C.line, borderRadius: 5, overflow: 'hidden' },
   cover: {
     borderRadius: 4,
     alignItems: 'center',

@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { useReadLoop } from '../store';
-import { genres } from '../domain';
-import { Field, Button } from '../ui';
 import { Notice } from '../components/connected';
+import { WallpaperScreen } from '../components/WallpaperScreen';
+import { genres } from '../domain';
+import { useReadLoop } from '../store';
+import { Button, Field } from '../ui';
 const categories = genres;
 const ageGroups = ['10대', '20대', '30대', '40대', '50대', '60대 이상'];
 export default function OnboardingScreen() {
@@ -16,7 +17,8 @@ export default function OnboardingScreen() {
   const [gender, setGender] = useState(snapshot.profile.gender);
   const [ageGroup, setAgeGroup] = useState(snapshot.profile.age_range);
   const [categoryRanks, setCategoryRanks] = useState<string[]>(snapshot.profile.favorite_genres);
-
+  const { preview } = useLocalSearchParams<{ preview?: string }>();
+  const isPreview = preview === '1';
   const selectCategory = (category: string) => {
     setCategoryRanks((current) => {
       if (current.includes(category)) {
@@ -32,25 +34,55 @@ export default function OnboardingScreen() {
   };
 
   const canContinue = !busy && name.trim().length <= 30;
-  const handleContinue = async () => {
-    setError('');
-    try {
-      await mutate('profile', {
-        profile: {
-          ...snapshot.profile,
-          name: name.trim(),
-          gender,
-          age_range: ageGroup,
-          favorite_genres: categoryRanks,
-        },
-      });
-      router.replace('/recommendations');
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
+  
+const handleContinue = async () => {
+  setError('');
+
+  // 미리보기에서는 실제 사용자 정보 저장하지 않음
+  if (isPreview) {
+    router.replace('/(tabs)/profile');
+    return;
+  }
+
+  try {
+    await mutate('profile', {
+      profile: {
+        ...snapshot.profile,
+        name: name.trim(),
+        gender,
+        age_range: ageGroup,
+        favorite_genres: categoryRanks,
+      },
+    });
+
+    router.replace('/recommendations');
+  } catch (e) {
+    setError((e as Error).message);
+  }
+};
+
 
   return (
+    <WallpaperScreen>
+    <View style={styles.onboardingTopBar}>
+  <Pressable
+    onPress={() => router.back()}
+    accessibilityRole="button"
+    accessibilityLabel="뒤로가기"
+    style={styles.backButton}
+  >
+    <Ionicons
+      name="chevron-back"
+      size={26}
+      color="#493326"
+    />
+  </Pressable>
+
+  <Text style={styles.onboardingTitle}>
+    독서 취향 설정
+  </Text>
+</View>
+
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={styles.logo}>ReadLoop</Text>
@@ -146,36 +178,83 @@ export default function OnboardingScreen() {
           <Text style={styles.selectionCount}>{categoryRanks.length} / 12 선택</Text>
         </View>
 
-        <Pressable
-          style={[styles.continueButton, !canContinue && styles.continueButtonDisabled]}
-          disabled={!canContinue}
-          onPress={handleContinue}
-        >
-          <Text style={styles.continueText}>{busy ? '저장 중…' : '저장하고 추천 보기'}</Text>
+        
+{/* 하단 버튼 영역 */}
+<View style={styles.bottomButtons}>
+  <Pressable
+    style={[
+      styles.continueButton,
+      !canContinue && styles.continueButtonDisabled,
+    ]}
+    disabled={!canContinue}
+    onPress={handleContinue}
+  >
+    <Text style={styles.continueText}>
+      {isPreview
+        ? '미리보기 종료'
+        : busy
+          ? '저장 중…'
+          : '저장하고 추천 보기'}
+    </Text>
 
-          <Ionicons name="arrow-forward" size={18} color="#191815" />
-        </Pressable>
+    <Ionicons
+      name="arrow-forward"
+      size={18}
+      color="#191815"
+    />
+  </Pressable>
 
-        <Button
-          secondary
-          title="나중에 설정하기"
-          disabled={busy}
-          onPress={() => router.replace('/(tabs)')}
-        />
+  {!isPreview && (
+  <Button
+    secondary
+    title="나중에 설정하기"
+    disabled={busy}
+    onPress={() => router.replace('/(tabs)')}
+  />
+)}
+</View>
+
         <Text style={styles.footer}>
           연령·관심 분야는 추천에 활용됩니다. 성별은 선택 사항이며 현재 추천 점수에는 사용하지
           않습니다.
         </Text>
       </ScrollView>
     </View>
+    </WallpaperScreen>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#191815',
+    backgroundColor: 'transparent',
   },
+
+  onboardingTopBar: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 8,
+  minHeight: 54,
+},
+
+bottomButtons: {
+  width: '100%',
+  gap: 12,
+  marginTop: 32,
+},
+
+backButton: {
+  width: 44,
+  height: 44,
+  alignItems: 'center',
+  justifyContent: 'center',
+},
+
+onboardingTitle: {
+  fontSize: 18,
+  fontWeight: '600',
+  color: '#493326',
+},
 
   content: {
     paddingHorizontal: 24,
@@ -184,28 +263,28 @@ const styles = StyleSheet.create({
   },
 
   logo: {
-    color: '#E9E1D5',
+    color: '#493326',
     fontSize: 25,
     fontFamily: 'serif',
     marginBottom: 38,
   },
 
   eyebrow: {
-    color: '#B49370',
+    color: '#89654C',
     fontSize: 10,
     letterSpacing: 2,
     marginBottom: 12,
   },
 
   title: {
-    color: '#E9E1D5',
+    color: '#493326',
     fontSize: 25,
     fontWeight: '600',
     marginBottom: 12,
   },
 
   description: {
-    color: '#A69B8D',
+    color: '#89654C',
     fontSize: 13,
     lineHeight: 21,
   },
@@ -215,14 +294,14 @@ const styles = StyleSheet.create({
   },
 
   sectionTitle: {
-    color: '#E9E1D5',
+    color: '#493326',
     fontSize: 15,
     fontWeight: '600',
     marginBottom: 12,
   },
 
   helper: {
-    color: '#91897F',
+    color: '#89654C',
     fontSize: 12,
     marginBottom: 14,
   },
@@ -243,8 +322,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderColor: '#E5D5C5',
+    backgroundColor: '#FFF9F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -254,17 +333,17 @@ const styles = StyleSheet.create({
   },
 
   optionSelected: {
-    backgroundColor: 'rgba(180,147,112,0.15)',
-    borderColor: '#B49370',
+    backgroundColor: '#E0E3D2',
+    borderColor: '#89654C',
   },
 
   optionText: {
-    color: '#B8AEA2',
+    color: '#493326',
     fontSize: 12,
   },
 
   optionTextSelected: {
-    color: '#E9E1D5',
+    color: '#493326',
     fontWeight: '600',
   },
 
@@ -280,33 +359,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderColor: '#E5D5C5',
+    backgroundColor: '#FFF9F0',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
   },
 
   categorySelected: {
-    borderColor: '#B49370',
-    backgroundColor: 'rgba(180,147,112,0.12)',
+    borderColor: '#89654C',
+    backgroundColor: '#E0E3D2',
   },
 
   categoryText: {
-    color: '#B8AEA2',
+    color: '#493326',
     fontSize: 12,
     flex: 1,
   },
 
   categoryTextSelected: {
-    color: '#E9E1D5',
+    color: '#493326',
   },
 
   rankBadge: {
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: '#B49370',
+    backgroundColor: '#89654C',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -318,7 +397,7 @@ const styles = StyleSheet.create({
   },
 
   selectionCount: {
-    color: '#B49370',
+    color: '#89654C',
     fontSize: 11,
     textAlign: 'right',
     marginTop: 10,
@@ -326,9 +405,8 @@ const styles = StyleSheet.create({
 
   continueButton: {
     minHeight: 52,
-    marginTop: 32,
     borderRadius: 12,
-    backgroundColor: '#C9A77A',
+    backgroundColor: '#D99560',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -346,7 +424,7 @@ const styles = StyleSheet.create({
   },
 
   footer: {
-    color: '#777168',
+    color: '#89654C',
     fontSize: 10,
     textAlign: 'center',
     marginTop: 16,

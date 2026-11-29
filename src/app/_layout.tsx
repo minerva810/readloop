@@ -199,8 +199,9 @@ export default function RootLayout() {
     CormorantGaramond_500Medium: require(
       '@expo-google-fonts/cormorant-garamond/500Medium/CormorantGaramond_500Medium.ttf'
     ),
+    ...Ionicons.font,
   });
-
+  
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.safeArea}>

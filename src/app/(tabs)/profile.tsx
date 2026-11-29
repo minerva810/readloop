@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../../client';
-import { AchievementSection } from '../../components/AchievementSection';
+import { AchievementImageSection } from '../../components/AchievementImageSection';
 import { WallpaperScreen } from '../../components/WallpaperScreen';
 import { useReadLoop } from '../../store';
 
@@ -282,7 +282,7 @@ export default function ProfileScreen() {
               </View>
               <Ionicons name="chevron-forward" size={20} color={C.sageDark} />
             </Pressable>
-            <AchievementSection snapshot={snapshot} />
+            <AchievementImageSection snapshot={snapshot} />
             {[
               ['계정 정보 관리', 'account'],
               ['비밀번호 변경', 'password'],

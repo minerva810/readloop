@@ -14,7 +14,13 @@ import {
 } from 'react-native';
 
 import { useDialog } from '../../components/connected';
-import ExpandableReflection from '../../components/ExpandableReflection';
+import {
+  buildQaBody, emptyQaAnswers, isQaBody, parseQaBody,
+  ReadingQA, ReadingRecordBody, RecordModeSelector,
+  validateQaAnswers,
+  type RecordMode,
+} from '../../components/reading-qa';
+import { ReadLoopFloatingNav } from '../../components/ReadLoopFloatingNav';
 import { WallpaperScreen } from '../../components/WallpaperScreen';
 import { genres, statusLabels, today, validateReflection, type Reflection } from '../../domain';
 import { useReadLoop } from '../../store';
@@ -40,6 +46,7 @@ const ANALYSIS_LABELS: Record<Reflection['status'], string> = {
   failed: '분석 실패 · 다시 요청 가능',
 };
 
+
 export default function BookRecordScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -49,6 +56,8 @@ export default function BookRecordScreen() {
 
   const row = snapshot.library.find((b) => b.id === id);
   const [body, setBody] = useState('');
+  const [recordMode, setRecordMode] = useState<RecordMode>('free');
+  const [qaAnswers, setQaAnswers] = useState<string[]>(emptyQaAnswers());
   const [day, setDay] = useState(today());
   const [rating, setRating] = useState(0);
   const [start, setStart] = useState(String(row?.current_page || 0));
@@ -96,6 +105,8 @@ export default function BookRecordScreen() {
   function resetForm(nextStart = String(row?.current_page ?? 0)) {
     setEditing(undefined);
     setBody('');
+    setRecordMode('free');
+    setQaAnswers(emptyQaAnswers());
     setDay(today());
     setRating(0);
     setStart(nextStart);
@@ -106,7 +117,10 @@ export default function BookRecordScreen() {
   function edit(record: Reflection) {
     if (record.status !== 'pending' && record.status !== 'failed') return;
     setEditing(record.id);
-    setBody(record.body);
+    const wasQa = isQaBody(record.body);
+    setRecordMode(wasQa ? 'qa' : 'free');
+    setQaAnswers(wasQa ? parseQaBody(record.body) : emptyQaAnswers());
+    setBody(wasQa ? '' : record.body);
     setDay(record.day);
     setRating(record.rating);
     setStart(String(record.start_page));
@@ -126,11 +140,13 @@ export default function BookRecordScreen() {
       if (pages !== null && (pages < 1 || pages > 100000)) {
         throw new Error('전체 페이지 수를 확인해 주세요.');
       }
+      if (recordMode === 'qa') validateQaAnswers(qaAnswers);
+      const recordBody = recordMode === 'qa' ? buildQaBody(qaAnswers) : body;
       const record = {
         ...(editing ? { id: editing } : {}),
         user_book_id: id,
         day,
-        body,
+        body: recordBody,
         rating,
         start_page: Number(start),
         end_page: Number(end),
@@ -244,7 +260,7 @@ export default function BookRecordScreen() {
             </Text>
           </View>
           <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progress ?? 0}%` }]} />
+            <View style={[styles.progressFill, { width: `${progress ?? 0}%` as `${number}%` }]} />
           </View>
           <Text style={styles.progressCaption}>
             {row.current_page} / {totalPages ?? '?'}쪽 읽음
@@ -352,21 +368,29 @@ export default function BookRecordScreen() {
             ))}
           </View>
 
-          <Text style={styles.label}>독서 기록</Text>
-          <TextInput
-            style={[styles.input, styles.bodyInput]}
-            multiline
-            value={body}
-            onChangeText={setBody}
-            maxLength={5000}
-            placeholder="오늘 마음에 남은 장면은 무엇인가요? 느낀 점을 자유롭게 기록해 보세요."
-            placeholderTextColor={COLOR.brown}
-            textAlignVertical="top"
-            accessibilityLabel="독서 기록"
-          />
-          <Text style={styles.characterCount}>
-            {body.length.toLocaleString()} / 5,000자 · 최소 10자
-          </Text>
+          <Text style={styles.label}>독서 기록 작성 방식</Text>
+          <RecordModeSelector mode={recordMode} onChange={setRecordMode} />
+          {recordMode === 'qa' ? (
+            <ReadingQA answers={qaAnswers} onChange={setQaAnswers} />
+          ) : (
+            <>
+              <Text style={styles.label}>독서 기록</Text>
+              <TextInput
+                style={[styles.input, styles.bodyInput]}
+                multiline
+                value={body}
+                onChangeText={setBody}
+                maxLength={5000}
+                placeholder="오늘 마음에 남은 장면은 무엇인가요? 느낀 점을 자유롭게 기록해 보세요."
+                placeholderTextColor={COLOR.brown}
+                textAlignVertical="top"
+                accessibilityLabel="독서 기록"
+              />
+              <Text style={styles.characterCount}>
+                {body.length.toLocaleString()} / 5,000자 · 최소 10자
+              </Text>
+            </>
+          )}
 
           <Text style={styles.label}>책의 장르</Text>
           <View style={styles.genres}>
@@ -441,7 +465,7 @@ export default function BookRecordScreen() {
                 {record.start_page}–{record.end_page}쪽 · {'★'.repeat(record.rating)}
               </Text>
             </View>
-            <ExpandableReflection text={record.body} />
+            <ReadingRecordBody body={record.body} />
             {!!record.analysis && (
               <View style={styles.analysisCard}>
                 <View style={styles.analysisHeading}>
@@ -500,10 +524,8 @@ export default function BookRecordScreen() {
           <Ionicons name="chevron-forward-outline" size={18} color={COLOR.sage} />
         </Pressable>
       </ScrollView>
-
-      {/* (tabs)의 둥근 하단 메뉴와 동일한 스타일 */}
-
     </KeyboardAvoidingView>
+    <ReadLoopFloatingNav />
     </WallpaperScreen>
   );
 }
@@ -517,7 +539,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: 20,
     paddingTop: 16,
-    paddingBottom: 130,
+    paddingBottom: 120,
     gap: 16,
   },
   missingPage: {

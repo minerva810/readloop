@@ -14,7 +14,7 @@
 | U0004 | W0001 | 7 |
 | U0005 | W0001 | 7 |
 
-입력은 `ai/analysis/data/test/input.jsonl`, 전체 42개 정답은 같은 폴더의 `gold.jsonl`입니다. 두 파일은 윈도우당 한 줄인 JSONL 6줄입니다. Evidence가 없는 Gold도 지원합니다. 현재 `gold_no_evidence.jsonl`에는 `U0004/W0001/R0007`이 누락되어 있으므로, 입력과 ID를 일치시킨 뒤 사용해야 합니다. 평가 코드는 누락된 Gold를 임의로 채우지 않습니다.
+입력은 `ai/analysis/data/test/input.jsonl`, 전체 42개 정답은 같은 폴더의 `gold.jsonl`입니다. 두 파일은 윈도우당 한 줄인 JSONL 6줄입니다. 같은 폴더의 `gold_no_evidence.jsonl`도 현재 입력과 42개 리뷰 ID가 모두 일치합니다. 입력·Gold ID가 일치해야 평가를 실행할 수 있습니다.
 
 입력 윈도우는 `user_id`, `window_id`, `reviews[]`를 갖습니다. 각 리뷰에는 `review_id`, `review`, `rating`이 필요합니다. Gold는 `user_id`, `window_id`, `review_analyses[]` 구조이며 각 분석에는 다음 필드가 필요합니다.
 
@@ -30,21 +30,36 @@
 |---|---|---|
 | Lv.1 Sentiment | Accuracy, Macro-F1 | positive/neutral/negative/mixed 중 정답 일치 |
 | Lv.2 Emotion | Micro-F1, Macro-F1 | 8개 감정 라벨 집합 비교 |
-| Lv.3 Aspect Category | F1 | 1:1 Target 매칭 후 Category 일치 |
-| Lv.3 Aspect Sentiment | Accuracy | 매칭된 Target의 Sentiment 일치 |
+| Lv.3 Aspect Category Set | Micro-F1, Macro-F1 | 리뷰별 중복 Category를 제거한 집합 비교 |
+| Lv.3 Aspect Category-only | F1 | 리뷰별 Category 빈도 비교 |
 | Lv.4 Reader Response | Micro-F1, Macro-F1 | 6개 반응 라벨 집합 비교 |
-| Schema | Valid Output Rate | 유효 리뷰 결과 수 / 전체 평가 리뷰 수 |
-| Time | 초 | 측정 배치 총시간·평균, 리뷰별 시간 |
 
-`Precision = TP/(TP+FP)`, `Recall = TP/(TP+FN)`, `F1 = 2TP/(2TP+FP+FN)`입니다. 전체 42개 리뷰의 건수를 합산하며 윈도우별 F1을 평균하지 않습니다. Micro-F1은 전체 TP/FP/FN으로 계산하고 Macro-F1은 고정 클래스별 F1의 평균입니다. Sentiment 4개, Emotion 8개, Reader Response 6개 클래스를 고정합니다. 분모가 0이면 N/A(JSON null)이며 클래스 F1에 N/A가 있으면 Macro-F1도 N/A입니다. support와 원시 건수를 보존합니다.
+`Precision = TP/(TP+FP)`, `Recall = TP/(TP+FN)`, `F1 = 2TP/(2TP+FP+FN)`입니다. Micro-F1은 전체 리뷰의 TP/FP/FN을 합산해 계산하고, Macro-F1은 고정 Taxonomy의 클래스별 F1을 같은 비중으로 평균합니다. v2에서는 Sentiment 4개, Emotion 8개, Aspect Category 6개, Reader Response 6개입니다. 분모가 0이면 N/A(JSON null)이며 클래스 F1에 N/A가 있으면 Macro-F1도 N/A입니다. support와 원시 건수를 보존합니다.
 
-Taxonomy v2가 기본입니다 (`--taxonomy-version 1`로 변경 가능). 실패·누락·스키마 오류 리뷰도 전체 평가에 포함하며 Gold 감정·반응·Aspect는 FN, Sentiment는 오답으로 셉니다. Emotion·Reader Response 중복 라벨은 리뷰별로 제거하고 양쪽 모두 빈 배열이어도 TP를 더하지 않습니다. Schema 분모는 현재 42이며 Evidence 유무·내용은 유효율에 영향을 주지 않습니다. Enum, 필수 분류 필드·타입, ID 검증은 유지합니다.
+Taxonomy v2가 기본입니다 (`--taxonomy-version 1`로 변경 가능). 실패·누락·스키마 오류 리뷰도 전체 평가에 포함하며, Sentiment는 오답으로, Gold의 다중 라벨 항목은 각 지표의 집계 방식에 따라 FN으로 셉니다. Emotion, Aspect Category Set, Reader Response는 같은 리뷰의 중복 라벨을 제거합니다. 양쪽이 모두 빈 배열이면 TP를 더하지 않습니다. Enum, 필수 분류 필드·타입, ID 검증은 유지합니다.
 
-### Aspect 매칭
+### Aspect 계산식과 해석
 
-같은 리뷰에서 정확 일치 → 검수한 동의어 → 사람이 검수한 의미 일치 순으로 Target을 1:1 매칭합니다. Category·Sentiment는 매칭 판단에 사용하지 않습니다. Gold 수 G, 예측 수 P, Target과 Category가 모두 맞는 쌍 C에 대해 `Aspect F1 = 2C/(G+P)`입니다. Category가 달라도 Target이 매칭되면 Sentiment Accuracy를 채점하며 매칭 쌍이 없으면 N/A입니다.
+두 Aspect 지표는 Category만 비교합니다. Target과 대상별 Sentiment는 매칭 진단에서 확인할 수 있습니다.
 
-선택적으로 `--target-matches reviewed.json`을 전달합니다. 모든 모델에 같은 파일을 사용하며 자동 유사도 매칭은 하지 않습니다.
+- **Category Set** (`aspect_category_set`)은 같은 리뷰에서 Category의 존재 여부를 한 번씩 셉니다. 예측과 정답의 Category 집합에서 공통 항목은 TP, 예측에만 있으면 FP, 정답에만 있으면 FN입니다. 전체 Micro-F1과 Taxonomy의 Category별 F1을 평균한 Macro-F1을 기록합니다.
+- **Category-only** (`aspect_category_only`)는 같은 리뷰에서 같은 Category가 여러 번 나오면 횟수만큼 셉니다. Category별 TP는 Gold와 Prediction 빈도의 최솟값이고, 초과 예측은 FP, 부족한 예측은 FN입니다. 모든 리뷰의 TP/FP/FN을 합산해 F1을 계산합니다.
+
+예를 들어 한 리뷰의 Gold에 `EVENT_EXAMPLE`이 2건, 예측에 1건이면 Category Set의 TP/FN은 **1/0**, Category-only의 TP/FN은 **1/1**입니다. 전자는 Category를 발견했는지, 후자는 그 Category의 항목 수까지 맞혔는지 보여줍니다. 과거 보고서의 Target 기반 F1은 해당 보고서의 채점 기준으로 해석합니다.
+
+### Aspect Target 매칭 진단
+
+같은 리뷰 안에서 다음 조건을 충족하는 Target 쌍을 매칭 후보로 만듭니다.
+
+1. `exact`는 Unicode NFC 정규화, 앞뒤 공백 제거, 연속 공백을 한 칸으로 통일한 뒤의 문자열 일치입니다.
+2. `synonym`은 검수자가 승인한 동의어 쌍입니다.
+3. `semantic`은 검수자가 의미적으로 동등하다고 승인한 쌍입니다.
+
+후보 쌍이 여러 조건을 충족하면 `exact`, `synonym`, `semantic` 순으로 매칭 유형을 기록합니다. 정규화는 규칙 파일의 Target에도 적용하며 원본 표기는 진단에 보존합니다. 검수 규칙은 Gold → Prediction 방향이며 사용자·윈도우·리뷰 ID가 모두 같을 때만 적용됩니다. 임베딩, 유사도 임계값, LLM 판정 없이 후보를 결정합니다.
+
+후보 그래프에서 Hungarian 알고리즘으로 최대 가중치 1:1 배정을 구합니다. 전체 매칭 쌍 수 → Category와 Sentiment가 모두 일치하는 쌍 수 → Category 일치 쌍 수 → `exact` 쌍 수 순서로 최대화합니다. 리뷰의 최대 쌍 수에 1을 더한 값을 `B`라 할 때, 후보 가중치는 `B³ + B² × Joint일치 + B × Category일치 + Exact일치`입니다. 후보가 아닌 칸과 크기를 맞추기 위한 빈 칸은 가중치 0으로 배정 후 버립니다. 남은 동률은 정규화 Target, 원본 Target, Category, Sentiment 순으로 정렬한 배열에서 결정적으로 처리합니다. `target_matches`의 인덱스는 각 실행의 원본 배열을 가리킵니다.
+
+선택적으로 `--target-matches reviewed.json`을 전달해 미매칭 표현을 검토할 수 있습니다. 규칙 파일은 진단 쌍에만 적용되며 Category 점수는 Category 값으로 계산합니다.
 
 ```json
 [{"user_id":"U0001","window_id":"W0001","review_id":"R0001","gold":"문장","prediction":"문체","kind":"synonym","reviewer":"검수자"}]
@@ -52,7 +67,9 @@ Taxonomy v2가 기본입니다 (`--taxonomy-version 1`로 변경 가능). 실패
 
 `kind`는 `synonym` 또는 `semantic`입니다.
 
-### 시간과 정성 평가
+### 실행 통계와 정성 평가
+
+출력 유효율은 검증을 통과한 리뷰 수를 전체 입력 리뷰 수로 나눕니다. 출력 유효율과 시간은 분류 점수와 별도로 기록합니다.
 
 배치 최상위 `latency_seconds`만 배치 시간으로 사용합니다. `time_seconds`는 측정된 배치만 총시간·평균에 포함하고 측정·기대 배치 수를 기록합니다. 리뷰별 시간의 합을 배치 시간으로 대체하지 않습니다. 평균 초/7개는 시간이 존재하는 7개짜리 배치로 계산합니다.
 
@@ -74,9 +91,10 @@ python -m ai.analysis.evaluation.evaluate --input ai/analysis/data/test/input.js
 
 ## 결과물과 검증
 
-- `metrics.json`: 분류 지표, 클래스별 TP/FP/FN·support, 평가 리뷰·실패 수, 시간, metadata, 데이터·매칭 파일 SHA256, 원본 분석. Evidence 점수는 없습니다.
+- `metrics.json`: 분류 지표, 클래스별 TP/FP/FN·support, 평가 리뷰·실패 수, 시간, metadata, 데이터·매칭 파일 SHA256, 원본 분석, 리뷰별 `aspect_matching` 진단. Evidence 점수는 없습니다.
 - `review_errors.csv`: 모델·사용자·윈도우·리뷰 ID와 분류·출력 오류. Evidence 오류 열은 없습니다.
-- `summary.md`: 모델별 분류 지표 비교표, 시간, 선호 추출 정성 검토 자료. Evidence 지표 행은 없습니다.
+- `aspect_matches.csv`: 리뷰별 Gold·Prediction Target 원문, 매칭 유형, Category·Sentiment 일치 여부. 미매칭은 해당 Target만 채운 행으로 기록하며 중복 Target도 건별로 남깁니다.
+- `summary.md`: 모델별 분류 지표 비교표, 실행 통계, 선호 추출 정성 검토 자료.
 
 현재 기준 크기는 42개이며 다른 크기는 `preliminary=true`로 기록합니다. 점수 분모는 항상 실제 입력 리뷰 수입니다. 과거 예측 ID 불일치·누락 결과는 현재 모델 성능 결과가 아닙니다.
 

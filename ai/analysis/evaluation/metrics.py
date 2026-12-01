@@ -1,5 +1,7 @@
 """Metric primitives; undefined divisions are represented by JSON null."""
 
+from collections import Counter
+
 
 def ratio(numerator, denominator):
     return numerator / denominator if denominator else None
@@ -14,6 +16,12 @@ def counts(tp, fp, fn):
 def labels(gold, predicted):
     gold, predicted = set(gold), set(predicted)
     return len(gold & predicted), len(predicted - gold), len(gold - predicted)
+
+
+def multiset_labels(gold, predicted):
+    gold, predicted = Counter(gold), Counter(predicted)
+    return (sum((gold & predicted).values()), sum((predicted - gold).values()),
+            sum((gold - predicted).values()))
 
 
 def macro_f1(per_class):

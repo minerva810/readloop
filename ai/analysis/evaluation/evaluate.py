@@ -7,11 +7,12 @@ import math
 import sys
 from importlib import import_module
 from pathlib import Path
+from unicodedata import normalize
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from ai.analysis.evaluation.metrics import counts, labels, ratio, macro_f1
+from ai.analysis.evaluation.metrics import counts, labels, macro_f1, multiset_labels, ratio
 
 
 def load(path, tolerant=False):
@@ -68,26 +69,112 @@ def validate(item, review_id, taxonomy, no_evidence=True):
                     raise ValueError("target must be a nonempty string")
 
 
-def match_targets(gold, predicted, rules, identity):
-    """Reserve exact matches before approved synonym and semantic pairs."""
-    pairs, used_g, used_p = [], set(), set()
-    for stage in ("exact", "synonym", "semantic"):
-        for gi, g in enumerate(gold):
-            if gi in used_g:
-                continue
-            for pi, p in enumerate(predicted):
-                if pi in used_p:
+def normalized_target(target):
+    return " ".join(normalize("NFC", target).split())
+
+
+def maximum_weight_assignment(weights):
+    """Assign rows to columns of a square matrix via the Hungarian algorithm."""
+    size = len(weights)
+    # Use negated weights as costs. Column 0 is a sentinel for the current row.
+    row_potential = [0] * (size + 1)
+    column_potential = [0] * (size + 1)
+    row_for_column = [0] * (size + 1)
+    for row in range(1, size + 1):
+        row_for_column[0] = row
+        previous = [0] * (size + 1)
+        min_cost = [math.inf] * (size + 1)
+        used = [False] * (size + 1)
+        column = 0
+        while True:
+            used[column] = True
+            current_row = row_for_column[column]
+            delta, next_column = math.inf, 0
+            for candidate in range(1, size + 1):
+                if used[candidate]:
                     continue
-                approved = g["target"] == p["target"] if stage == "exact" else any(
-                    r["kind"] == stage and r["gold"] == g["target"] and
-                    r["prediction"] == p["target"] and
-                    all(r[k] == identity[k] for k in identity) for r in rules)
-                if approved:
-                    pairs.append((gi, pi, stage))
-                    used_g.add(gi)
-                    used_p.add(pi)
-                    break
-    return pairs
+                reduced_cost = (-weights[current_row - 1][candidate - 1]
+                                - row_potential[current_row] - column_potential[candidate])
+                if reduced_cost < min_cost[candidate]:
+                    min_cost[candidate] = reduced_cost
+                    previous[candidate] = column
+                if min_cost[candidate] < delta:
+                    delta, next_column = min_cost[candidate], candidate
+            for candidate in range(size + 1):
+                if used[candidate]:
+                    row_potential[row_for_column[candidate]] += delta
+                    column_potential[candidate] -= delta
+                else:
+                    min_cost[candidate] -= delta
+            column = next_column
+            if row_for_column[column] == 0:
+                break
+        while column:
+            prior = previous[column]
+            row_for_column[column] = row_for_column[prior]
+            column = prior
+    return sorted((row - 1, column - 1)
+                  for column, row in enumerate(row_for_column[1:], start=1))
+
+
+def aspect_order(aspect):
+    return (normalized_target(aspect["target"]), aspect["target"],
+            aspect.get("category", ""), aspect.get("sentiment", ""))
+
+
+def match_targets(gold, predicted, rules, identity):
+    """Maximize matched targets, then joint, category, and exact matches."""
+    if not gold or not predicted:
+        return []
+    gold_keys = [aspect_order(aspect) for aspect in gold]
+    prediction_keys = [aspect_order(aspect) for aspect in predicted]
+    gold_order = sorted(range(len(gold)), key=gold_keys.__getitem__)
+    prediction_order = sorted(range(len(predicted)), key=prediction_keys.__getitem__)
+    approved = {}
+    for rule in rules:
+        if all(rule[key] == identity[key] for key in ("user_id", "window_id", "review_id")):
+            key = normalized_target(rule["gold"]), normalized_target(rule["prediction"])
+            if rule["kind"] == "synonym":
+                approved[key] = "synonym"
+            elif rule["kind"] == "semantic":
+                approved.setdefault(key, "semantic")
+
+    # Zero-weight cells complete the assignment and are discarded from the result.
+    size = max(len(gold), len(predicted))
+    weights = [[0] * size for _ in range(size)]
+    kinds = {}
+    # Each priority counts at most base - 1 pairs, so lower priorities cannot outweigh it.
+    base = min(len(gold), len(predicted)) + 1
+    for row, gi in enumerate(gold_order):
+        g = gold[gi]
+        for column, pi in enumerate(prediction_order):
+            p = predicted[pi]
+            key = gold_keys[gi][0], prediction_keys[pi][0]
+            kind = "exact" if key[0] == key[1] else approved.get(key)
+            if kind is None:
+                continue
+            category_match = g.get("category") == p.get("category")
+            joint_match = category_match and g.get("sentiment") == p.get("sentiment")
+            weights[row][column] = (base**3 + joint_match * base**2
+                                    + category_match * base + (kind == "exact"))
+            kinds[row, column] = kind
+    return [(gold_order[row], prediction_order[column], kinds[row, column])
+            for row, column in maximum_weight_assignment(weights) if (row, column) in kinds]
+
+
+def aspect_diagnostics(gold, predicted, pairs):
+    matches = []
+    for gi, pi, kind in pairs:
+        g, p = gold[gi], predicted[pi]
+        matches.append(dict(gold_target=g["target"], prediction_target=p["target"], kind=kind,
+                            category_match=g["category"] == p["category"],
+                            sentiment_match=g["sentiment"] == p["sentiment"]))
+    used_gold = {gi for gi, _, _ in pairs}
+    used_predicted = {pi for _, pi, _ in pairs}
+    return dict(matches=matches,
+                unmatched_gold_targets=sorted(a["target"] for i, a in enumerate(gold) if i not in used_gold),
+                unmatched_prediction_targets=sorted(a["target"] for i, a in enumerate(predicted)
+                                                    if i not in used_predicted))
 
 
 def evaluate(inputs, gold_rows, prediction_rows, model, version=2, rules=(), no_evidence=True):
@@ -116,13 +203,14 @@ def evaluate(inputs, gold_rows, prediction_rows, model, version=2, rules=(), no_
             raise ValueError(f"Unknown/duplicate prediction batch: {key}")
         prediction_batches[key] = row
         metadata.append(row.get("metadata", {}))
-    totals = {name: [0, 0, 0] for name in ("emotion", "reader_response", "aspect")}
     sentiments = {s.value: [0, 0, 0] for s in taxonomy.Sentiment}
     multilabel_classes = {
         "emotion": {e.value: [0, 0, 0] for e in taxonomy.Emotion},
+        "aspect_category_set": {c.value: [0, 0, 0] for c in taxonomy.AspectCategory},
         "reader_response": {e.value: [0, 0, 0] for e in taxonomy.ReaderResponse}}
+    totals = {name: [0, 0, 0] for name in (*multilabel_classes, "aspect_category_only")}
     sentiment_correct = 0
-    valid = matched = correct = total = 0
+    valid = total = 0
     batches, qualitative = [], []
     for batch, reviews in source.items():
         row = prediction_batches.get(batch, {})
@@ -174,30 +262,39 @@ def evaluate(inputs, gold_rows, prediction_rows, model, version=2, rules=(), no_
                     acc[i] += value
             if predicted_sentiment != g["sentiment"]:
                 errors.append(f"sentiment: {g['sentiment']} -> {predicted_sentiment}")
-            for name, field in (("emotion", "emotions"), ("reader_response", "reader_responses")):
-                a = g[field] if field == "emotions" else [x["category"] for x in g[field]]
-                b = (p[field] if field == "emotions" else [x["category"] for x in p[field]]) if p else []
+            ga, pa = g["aspects"], p["aspects"] if p else []
+            gold_categories = [a["category"] for a in ga]
+            predicted_categories = [a["category"] for a in pa]
+            for name, gold_labels, predicted_labels in (
+                    ("emotion", g["emotions"], p["emotions"] if p else []),
+                    ("aspect_category_set", gold_categories, predicted_categories),
+                    ("reader_response", [x["category"] for x in g["reader_responses"]],
+                     [x["category"] for x in p["reader_responses"]] if p else [])):
+                a, b = set(gold_labels), set(predicted_labels)
                 values = labels(a, b)
                 for label, acc in multilabel_classes[name].items():
-                    for i, value in enumerate(labels(set(a) & {label}, set(b) & {label})):
+                    for i, value in enumerate(labels(a & {label}, b & {label})):
                         acc[i] += value
                 for i, value in enumerate(values):
                     totals[name][i] += value
                 if values[1] or values[2]:
-                    errors.append(f"{name}: missing={sorted(set(a)-set(b))}, extra={sorted(set(b)-set(a))}")
-            ga, pa = g["aspects"], p["aspects"] if p else []
+                    errors.append(f"{name}: missing={sorted(a - b)}, extra={sorted(b - a)}")
+            for i, value in enumerate(multiset_labels(gold_categories, predicted_categories)):
+                totals["aspect_category_only"][i] += value
+
             identity = dict(user_id=batch[0], window_id=batch[1], review_id=rid)
             pairs = match_targets(ga, pa, rules, identity)
-            tp = sum(ga[a]["category"] == pa[b]["category"] for a, b, _ in pairs)
-            for i, value in enumerate((tp, len(pa)-tp, len(ga)-tp)):
-                totals["aspect"][i] += value
-            matched += len(pairs)
-            hits = sum(ga[a]["sentiment"] == pa[b]["sentiment"] for a, b, _ in pairs)
-            correct += hits
-            if tp != len(ga) or tp != len(pa) or hits != len(pairs):
-                errors.append(f"aspect: gold={len(ga)}, predicted={len(pa)}, correct_category={tp}, target_pairs={len(pairs)}, correct_sentiment={hits}")
+            matching = aspect_diagnostics(ga, pa, pairs)
+            target_matches = len(pairs)
+            category_matches = sum(pair["category_match"] for pair in matching["matches"])
+            hits = sum(pair["sentiment_match"] for pair in matching["matches"])
+            if category_matches != len(ga) or category_matches != len(pa) or hits != target_matches:
+                errors.append(f"aspect_target_diagnostic: gold={len(ga)}, predicted={len(pa)}, "
+                              f"correct_category={category_matches}, target_pairs={target_matches}, "
+                              f"correct_sentiment={hits}")
             diagnostics.append(dict(**identity, errors=errors,
-                                    target_matches=pairs, latency_seconds=record.get("latency_seconds")))
+                                    target_matches=pairs, aspect_matching=matching,
+                                    latency_seconds=record.get("latency_seconds")))
             qualitative.append(dict(**identity, review=review["review"], gold=g,
                                     prediction=p, raw_analysis=record.get("analysis")))
         batches.append(dict(user_id=batch[0], window_id=batch[1], valid_count=batch_valid,
@@ -206,7 +303,8 @@ def evaluate(inputs, gold_rows, prediction_rows, model, version=2, rules=(), no_
     multilabel_metrics = {}
     for name, classes in multilabel_classes.items():
         detail = {label: counts(*v) for label, v in classes.items()}
-        multilabel_metrics[name] = dict(**counts(*totals[name]), micro_f1=counts(*totals[name])["f1"],
+        aggregate = counts(*totals[name])
+        multilabel_metrics[name] = dict(**aggregate, micro_f1=aggregate["f1"],
                                        macro_f1=macro_f1(detail), per_class=detail)
     return dict(model=model, taxonomy_version=version, review_count=total, valid_count=valid,
                 failure_count=total-valid, preliminary=total != 42,
@@ -214,9 +312,8 @@ def evaluate(inputs, gold_rows, prediction_rows, model, version=2, rules=(), no_
                 sentiment_accuracy_counts=dict(correct=sentiment_correct, total=total),
                 sentiment_macro_f1=macro_f1(per_class),
                 sentiment_per_class=per_class,
-                **multilabel_metrics, aspect=counts(*totals["aspect"]),
-                aspect_sentiment_accuracy=ratio(correct, matched),
-                aspect_sentiment_counts=dict(correct=correct, matched=matched),
+                **multilabel_metrics, aspect_category_only=counts(*totals["aspect_category_only"]),
+                aspect_matching_version=2,
                 json_valid_rate=ratio(valid, total), batch_results=batches,
                 valid_output_rate=ratio(valid, total),
                 time_seconds=dict(total=sum(t for _, t in batch_times) if batch_times else None,
@@ -276,21 +373,44 @@ def main(argv=None):
                         writer.writerow([report["model"], "", "", "", item])
                 for error in report["prediction_parse_errors"]:
                     writer.writerow([report["model"], "", "", "", error])
-        lines = ["# ReadLoop 정량 평가", "", "| 지표 | " + " | ".join(r["model"] for r in reports) + " |",
-                 "|---|" + "---:|" * len(reports)]
-        for label, key, nested in (("리뷰 수", "review_count", None),
+        with (output / "aspect_matches.csv").open("w", encoding="utf-8-sig", newline="") as stream:
+            writer = csv.writer(stream)
+            match_fields = ("gold_target", "prediction_target", "kind", "category_match", "sentiment_match")
+            writer.writerow(["model", "user_id", "window_id", "review_id", *match_fields])
+            for report in reports:
+                for item in report["diagnostics"]:
+                    if not isinstance(item, dict):
+                        continue
+                    review_key = (report["model"], item["user_id"], item["window_id"], item["review_id"])
+                    matching = item["aspect_matching"]
+                    for pair in matching["matches"]:
+                        writer.writerow([*review_key, *(pair[field] for field in match_fields)])
+                    for target in matching["unmatched_gold_targets"]:
+                        writer.writerow([*review_key, target, "", "", "", ""])
+                    for target in matching["unmatched_prediction_targets"]:
+                        writer.writerow([*review_key, "", target, "", "", ""])
+        table_header = ["| 지표 | " + " | ".join(r["model"] for r in reports) + " |",
+                        "|---|" + "---:|" * len(reports)]
+        lines = ["# ReadLoop 정량 평가", "", *table_header]
+        for label, key, nested in (
                 ("Lv.1 Sentiment Accuracy", "sentiment_accuracy", None),
-                ("Lv.1 Sentiment Macro F1", "sentiment_macro_f1", None),
-                ("Lv.2 Emotion Micro F1", "emotion", "micro_f1"),
-                ("Lv.2 Emotion Macro F1", "emotion", "macro_f1"), ("Lv.3 Aspect Category F1", "aspect", "f1"),
-                ("Aspect Sentiment Accuracy", "aspect_sentiment_accuracy", None),
-                ("Lv.4 Reader Response Micro F1", "reader_response", "micro_f1"),
-                ("Lv.4 Reader Response Macro F1", "reader_response", "macro_f1"),
+                ("Lv.1 Sentiment Macro-F1", "sentiment_macro_f1", None),
+                ("Lv.2 Emotion Micro-F1", "emotion", "micro_f1"),
+                ("Lv.2 Emotion Macro-F1", "emotion", "macro_f1"),
+                ("Lv.3 Aspect Category Set Micro-F1", "aspect_category_set", "micro_f1"),
+                ("Lv.3 Aspect Category Set Macro-F1", "aspect_category_set", "macro_f1"),
+                ("Lv.3 Aspect Category-only F1", "aspect_category_only", "f1"),
+                ("Lv.4 Reader Response Micro-F1", "reader_response", "micro_f1"),
+                ("Lv.4 Reader Response Macro-F1", "reader_response", "macro_f1")):
+            lines.append("| " + label + " | " + " | ".join(display(r[key][nested] if nested else r[key]) for r in reports) + " |")
+        lines += ["", "## 실행 통계", "", *table_header]
+        for label, key, nested in (
+                ("리뷰 수", "review_count", None),
                 ("Schema Valid Output Rate", "valid_output_rate", None),
                 ("측정된 배치 총 소요 시간 (초)", "time_seconds", "total"),
                 ("평균 배치 시간 (초/7개)", "mean_batch_seconds_7", None)):
             lines.append("| " + label + " | " + " | ".join(display(r[key][nested] if nested else r[key]) for r in reports) + " |")
-        lines += ["", "42개 미만의 결과는 예비 평가입니다. N/A는 분모가 0인 지표입니다.", "",
+        lines += ["", "리뷰 수가 42개와 다른 결과는 예비 평가입니다. N/A는 정의되지 않은 지표입니다.", "",
                   "## 선호 추출 정성 검토", "", "아래 원문과 추출을 사람이 검토합니다. 주제 단순 언급의 선호 오인, 작품 내 부정적 사건의 비선호 오인을 확인하세요."]
         for report in reports:
             for case in report["qualitative_cases"]:

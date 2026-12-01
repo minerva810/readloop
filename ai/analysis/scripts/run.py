@@ -12,7 +12,7 @@ from ai.analysis.core.analyzer import PROMPTS
 from ai.analysis.clients.json_client import JSONClient
 from ai.analysis.schemas.config import ExperimentConfig
 from ai.analysis.data.io import load_windows, load_reviews, read_jsonl
-from ai.analysis.core.pipeline import AnalysisPipeline, error_detail
+from ai.analysis.core.pipeline import AnalysisPipeline
 
 
 def digest(data):
@@ -40,7 +40,7 @@ def metadata(config, input_path):
     }
 
 
-def run_experiment(config, windows, input_path, output_path, input_format="windows", previous=None, resume_path=None):
+def run_experiment(config, windows, input_path, output_path, input_format="windows", previous=None, resume_path=None, *, client):
     # Standalone rows have no user/window identity and never generate a profile.
     experiment_started = perf_counter()
     info = metadata(config, input_path)
@@ -66,37 +66,22 @@ def run_experiment(config, windows, input_path, output_path, input_format="windo
         sys.stdout.flush()
         previous_progress_width = len(message)
 
+    pipeline = AnalysisPipeline(client, config.prompt_language, config.aggregate_profile,
+                                progress_callback=report_progress, version=config.version, input_policy=config.input_policy, batch_analysis=config.batch_analysis, max_retries=config.max_retries)
     with output_path.open("x", encoding="utf-8") as stream:
-        client, setup_error = None, None
-        try:
-            client = JSONClient(config.llm)
-            pipeline = AnalysisPipeline(client, config.prompt_language, config.aggregate_profile,
-                                        progress_callback=report_progress, version=config.version, input_policy=config.input_policy, batch_analysis=config.batch_analysis, max_retries=config.max_retries)
-        except Exception as exc:
-            setup_error = error_detail(exc)
         for window in windows:
-            if client is not None:
-                client.traces.clear()
+            client.traces.clear()
             started = perf_counter()
             identity = ({"user_id": window.user_id, "window_id": window.window_id} if input_format == "windows"
                         else {"unit": "review", "review_id": window.review_id})
-            sources = window.reviews if input_format == "windows" else [window]
             record = {**identity, "metadata": info, "execution_mode": info["execution_mode"]}
             saved = previous[(window.user_id, window.window_id)] if previous is not None else None
             if saved is not None:
                 record.update(previous_metadata=saved["metadata"], previous_llm_calls=saved.get("llm_calls", []))
-            if setup_error is not None:
-                record.update(status="error", setup_error=setup_error, profile_status="skipped",
-                              review_results=[{"review_id": r.review_id, "status": "error", "error": setup_error}
-                                              for r in sources])
-                if input_format == "windows":
-                    record.update(batch_status="error", profile_status="error")
-                report_progress(f"{identity}: setup error")
-            else:
-                record.update(pipeline.analyze(window, previous=saved) if input_format == "windows" else pipeline.analyze_single(window))
+            record.update(pipeline.analyze(window, previous=saved) if input_format == "windows" else pipeline.analyze_single(window))
             failures += record["status"] == "error"
             record.update(latency_seconds=perf_counter() - started,
-                          llm_calls=client.traces if client is not None else [])
+                          llm_calls=client.traces)
             stream.write(json.dumps(record, ensure_ascii=False) + "\n")
             stream.flush()
             print(f"\n{config.name} {identity}: {record['status']}", flush=True)
@@ -150,11 +135,17 @@ def main(argv=None):
     for path in paths:
         if path.exists():
             parser.error(f"Output already exists: {path}")
+    clients = []
+    for config in configs:
+        try:
+            clients.append(JSONClient(config.llm))
+        except (ValueError, OSError) as exc:
+            parser.error(f"{config.name}: {exc}")
     for path in paths:
         path.parent.mkdir(parents=True, exist_ok=True)
     failures = 0
-    for config, path in zip(configs, paths):
-        failures += run_experiment(config, windows, args.input, path, args.input_format, previous, args.resume)
+    for config, path, client in zip(configs, paths, clients):
+        failures += run_experiment(config, windows, args.input, path, args.input_format, previous, args.resume, client=client)
     return int(failures > 0)
 
 

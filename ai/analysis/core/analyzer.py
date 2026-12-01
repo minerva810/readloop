@@ -30,7 +30,11 @@ class LLMAnalyzer:
         self.input_policy = input_policy
         self.client = client
         self.max_retries = max_retries
-        self.system = (PROMPTS / f"simple_{language}.txt").read_text(encoding="utf-8")
+        if language == "ko" and version == 2:
+            prompt_name = "system_prompt_v4_ko.txt"
+        else:
+            prompt_name = f"simple_{language}.txt"
+        self.system = (PROMPTS / prompt_name).read_text(encoding="utf-8")
 
         # Restore both v1 label groups when using the v2 base prompts.
         if version == 1:

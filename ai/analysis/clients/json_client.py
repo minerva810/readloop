@@ -1,19 +1,45 @@
 """Ollama native and Chat Completions compatible HTTP adapters."""
 import json
 import os
+from pathlib import Path
 from time import perf_counter
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+
+from dotenv import dotenv_values
+
 from ..schemas.config import LLMConfig
 
 
+DOTENV_PATH = Path(__file__).resolve().parents[3] / ".env"
+LOCAL_SCHEMA_CONSTRAINTS = {
+    "array": {"maxItems"},
+    "string": {"minLength", "maxLength"},
+    "integer": {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"},
+    "number": {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"},
+}
+
+
+def configured_value(name):
+    value = os.environ.get(name, "").strip()
+    if value:
+        return value
+    values = dotenv_values(DOTENV_PATH, encoding="utf-8-sig", interpolate=False)
+    return (values.get(name) or "").strip()
+
+
 def strict_schema(schema):
-    """Require every object property for OpenAI Structured Outputs."""
+    """Build a common Chat Completions schema, with full validation done locally."""
     if isinstance(schema, list):
         return [strict_schema(item) for item in schema]
     if not isinstance(schema, dict):
         return schema
-    result = {key: strict_schema(value) for key, value in schema.items() if key != "default"}
+    schema_type = schema.get("type")
+    omitted = LOCAL_SCHEMA_CONSTRAINTS.get(schema_type, set()) if isinstance(schema_type, str) else set()
+    if schema_type == "array" and schema.get("minItems", 0) > 1:
+        omitted = omitted | {"minItems"}
+    result = {key: strict_schema(value) for key, value in schema.items()
+              if key != "default" and key not in omitted}
     if result.get("type") == "object":
         result["additionalProperties"] = False
         result["required"] = list(result.get("properties", {}))
@@ -26,15 +52,15 @@ class JSONClient:
         self.traces = []
         self.endpoint = config.endpoint
         if config.endpoint_env:
-            endpoint = os.environ.get(config.endpoint_env, "").strip()
+            endpoint = configured_value(config.endpoint_env)
             if not endpoint:
-                raise ValueError(f"Missing or empty endpoint environment variable: {config.endpoint_env}")
+                raise ValueError(f"Set {config.endpoint_env} in the project .env file or process environment")
             self.endpoint = LLMConfig.valid_endpoint(endpoint)
         if config.model.startswith("REPLACE_WITH_"):
             raise ValueError("Set the router model ID using --model or llm.model in its config file")
-        self.api_key = os.environ.get(config.api_key_env) if config.api_key_env else None
+        self.api_key = configured_value(config.api_key_env) if config.api_key_env else None
         if config.api_key_env and not self.api_key:
-            raise ValueError(f"Missing or empty API key environment variable: {config.api_key_env}")
+            raise ValueError(f"Set {config.api_key_env} in the project .env file or process environment")
 
     def build_body(self, system, payload, schema):
         config = self.config
@@ -77,7 +103,19 @@ class JSONClient:
                 with urlopen(request, timeout=self.config.timeout_seconds) as response:
                     result = json.load(response)
             except HTTPError as exc:
-                raise RuntimeError(f"LLM HTTP {exc.code}") from None
+                message = f"LLM HTTP {exc.code}"
+                if exc.code == 400:
+                    try:
+                        body = json.loads(exc.read(16384))
+                        error = body.get("error") if isinstance(body, dict) else None
+                        detail = error.get("message") if isinstance(error, dict) else None
+                        if isinstance(detail, str) and detail.strip():
+                            if self.api_key:
+                                detail = detail.replace(self.api_key, "[redacted]")
+                            message += ": " + " ".join(detail.split())[:500]
+                    except (ValueError, OSError, AttributeError):
+                        pass
+                raise RuntimeError(message) from None
             trace["response_model"] = result.get("model")
             if self.config.provider == "ollama":
                 trace["usage"] = {"prompt_tokens": result.get("prompt_eval_count"), "completion_tokens": result.get("eval_count")}

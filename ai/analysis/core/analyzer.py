@@ -31,7 +31,7 @@ class LLMAnalyzer:
         self.client = client
         self.max_retries = max_retries
         if language == "ko" and version == 2:
-            prompt_name = "system_prompt_v4_ko.txt"
+            prompt_name = "system_prompt_v5_ko.txt"
         else:
             prompt_name = f"simple_{language}.txt"
         self.system = (PROMPTS / prompt_name).read_text(encoding="utf-8")

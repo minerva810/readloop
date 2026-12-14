@@ -1,0 +1,19 @@
+{
+  "llm": {
+    "provider": "ollama",
+    "endpoint": "http://localhost:11434/api/chat",
+    "model": "gemma3:12b",
+    "temperature": null,
+    "max_tokens": 8192,
+    "timeout_seconds": 150,
+    "response_format": "json_schema",
+    "context_length": 16384
+  },
+  "prompt_language": "ko",
+  "input_policy": "review_rating",
+  "name": "gemma3-12b",
+  "aggregate_profile": false,
+  "version": 2,
+  "batch_analysis": true,
+  "max_retries": 1
+}

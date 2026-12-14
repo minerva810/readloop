@@ -1,0 +1,17 @@
+# Upload only the mobile application. No server files or credentials.
+/*
+!/src
+!/assets
+!/package.json
+!/package-lock.json
+!/app.json
+!/eas.json
+!/tsconfig.json
+!/index.ts
+!/.easignore
+!/.gitignore
+**/.env*
+**/*.log
+**/*.jks
+**/*.keystore
+**/credentials.json

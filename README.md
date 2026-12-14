@@ -81,7 +81,7 @@ supabase/      데이터베이스 SQL과 Edge Functions
 tests/         독서 기록, 추천, 모델 입출력, DB 테스트
 ```
 
-실제 로그인과 AI 기능을 연결하려면 [서버 설정 안내](backend/README.md)를 참고하세요. API 키, 서버 인증 정보, 도서 원본 데이터, 모델 파일은 저장소에서 제외했습니다.
+실제 로그인과 AI 기능을 연결하려면 [서버 설정 안내](backend/README.md)를 참고하세요. 
 
 ## 테스트
 
@@ -91,4 +91,4 @@ npm.cmd run typecheck
 npm.cmd run lint
 ```
 
-DB 테스트는 로컬에서 PGlite를 사용합니다. 실제 회원 데이터에 연결할 필요가 없습니다.
+DB 테스트는 로컬에서 PGlite를 사용합니다. 

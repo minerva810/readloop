@@ -46,6 +46,12 @@ def strict_schema(schema):
     return result
 
 
+class ModelHTTPError(RuntimeError):
+    def __init__(self, status):
+        self.status = status
+        super().__init__(f"LLM HTTP {status}")
+
+
 class JSONClient:
     def __init__(self, config: LLMConfig):
         self.config = config
@@ -83,6 +89,8 @@ class JSONClient:
             if config.response_format == "json_schema":
                 body["format"] = specification
         else:
+            if self.endpoint == "https://api.openai.com/v1/chat/completions":
+                body["store"] = False
             body[config.token_limit_field] = config.max_tokens
             if config.temperature is not None:
                 body["temperature"] = config.temperature
@@ -106,7 +114,7 @@ class JSONClient:
                 with urlopen(request, timeout=self.config.timeout_seconds) as response:
                     result = json.load(response)
             except HTTPError as exc:
-                raise RuntimeError(f"LLM HTTP {exc.code}") from None
+                raise ModelHTTPError(exc.code) from None
             trace["response_model"] = result.get("model")
             if self.config.provider == "ollama":
                 trace["usage"] = {"prompt_tokens": result.get("prompt_eval_count"), "completion_tokens": result.get("eval_count")}

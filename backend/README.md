@@ -50,14 +50,25 @@ Python 환경 설치 후 `backend/prepare_data.py`를 실행하면 데이터 검
 
 ## 4. Windows에서 워커 실행
 
-Python 3.11 이상과 Ollama를 설치하고 `py`와 `ollama` 명령을 사용할 수 있게 합니다.
+Python 3.11 이상을 설치하고 `py` 명령을 확인합니다. 기본 분석 설정은 OpenAI API를 사용하므로 Ollama를 설치할 필요가 없습니다.
 
 1. `backend\setup.cmd`를 실행해 가상환경과 패키지를 설치합니다.
-2. `backend/.env.example`을 `backend/.env`로 복사하고 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `READLOOP_WORKER_TOKEN`을 설정합니다.
+2. `backend/.env.example`을 `backend/.env`로 복사하고 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `READLOOP_WORKER_TOKEN`, `OPENAI_API_KEY`를 설정합니다. 이미 추천용 키가 있다면 분석 모델에 접근할 수 있는지 확인한 뒤 같은 키를 사용해도 됩니다.
 3. 새 DB를 사용하는 경우 `backend\.venv\Scripts\python.exe backend\prepare_data.py`로 앞 단계의 도서 데이터를 준비합니다.
-4. `start-backend.cmd`를 실행합니다. 처음 실행할 때 Qwen3 8B 모델 다운로드에 시간이 걸릴 수 있습니다.
+4. `start-backend.cmd`를 실행합니다. `Analysis API ready: chat_completions gpt-6-luna`가 표시되고 워커가 준비될 때까지 기다립니다.
 5. 별도 터미널에서 Expo 앱을 실행하고 실제 계정으로 로그인합니다.
 
 로컬 분석 API는 `http://127.0.0.1:8000/health`에서 상태를 확인할 수 있습니다. 워커를 중복으로 실행하면 두 번째 프로세스는 종료됩니다.
 
-추천 이유 생성에 OpenAI를 사용하려면 서버 전용 `backend/.env`에서 `READLOOP_USE_OPENAI=1`로 바꾸고 `OPENAI_API_KEY`를 설정합니다. 외부 API 비용이 발생할 수 있습니다. 키나 로그를 이슈와 커밋에 붙여 넣지 마세요.
+## 5. 분석과 추천 설정
+
+| 서버 환경변수 | 역할 |
+| --- | --- |
+| `READLOOP_CONFIG` | 분석 서버가 읽을 설정 파일입니다. 기본값은 `ai/analysis/configs/openai.json`입니다. |
+| `OPENAI_API_KEY` | 기본 분석 모델 호출에 필요합니다. 서버의 `backend/.env`에만 입력합니다. |
+| `READLOOP_USE_OPENAI` | 추천 후보의 순위와 추천 이유 생성에만 적용합니다. `0`으로 설정해도 기본 독후감 분석은 OpenAI를 호출합니다. |
+| `OPENAI_RERANK_MODEL` | 추천 순위를 정하는 모델입니다. 예시 설정은 `gpt-4o-mini`입니다. |
+
+분석 설정이나 키를 변경한 뒤에는 서버를 다시 시작합니다. `/health`에서 제공자와 모델명을 확인할 수 있습니다. 이 상태 조회는 유료 모델을 호출하지 않으므로 키의 유효성까지 확인하려면 실제 분석 요청이 필요합니다.
+
+분석만 따로 점검할 때는 `backend/start-analysis-api.cmd`를 사용합니다. 일반 실행 시에는 `start-backend.cmd` 하나만 실행하세요. OpenAI를 호출하면 사용료가 발생합니다. 키나 로그를 이슈와 커밋에 붙여 넣지 마세요.

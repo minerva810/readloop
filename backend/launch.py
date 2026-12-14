@@ -8,7 +8,7 @@ import time
 import uuid
 from pathlib import Path
 from worker import load_environment, http_json, rpc
-from runtime_config import settings, single_instance
+from runtime_config import ANALYSIS_ROOT, analysis_environment, analysis_settings, settings, single_instance
 
 ROOT=Path(__file__).resolve().parent
 children=[]
@@ -32,21 +32,7 @@ def wait_ready(url,child):
         time.sleep(.5)
     raise RuntimeError('Service startup failed. See backend/logs.')
 
-def main():
-    load_environment()
-    expected=settings()
-    print('Recommendation settings:',json.dumps(expected),flush=True)
-    with single_instance(47471, 'ReadLoop worker'):
-        pass
-    (ROOT/'logs').mkdir(exist_ok=True)
-    os.environ.setdefault('HF_HOME',str(ROOT/'.model-cache/huggingface'))
-    os.environ.setdefault('HF_HUB_DISABLE_SYMLINKS_WARNING','1')
-    os.environ['PYTHONUTF8']='1'
-    print('Checking Supabase worker connection...',flush=True)
-    if os.getenv('READLOOP_WORKER_TOKEN'):
-        rpc('ping',{})
-    else:
-        rpc('readloop_search_catalog',{'p_query':'__startup_probe__'})
+def ensure_ollama():
     if not alive('http://127.0.0.1:11434/api/tags'):
         portable=ROOT.parents[2]/'work/ollama/runtime/ollama.exe'
         executable=str(portable) if portable.exists() else shutil.which('ollama')
@@ -60,16 +46,47 @@ def main():
     if not any(m['name']=='qwen3:8b' for m in tags):
         print('Downloading qwen3:8b (about 5.2 GB). This may take several minutes.',flush=True)
         http_json('http://127.0.0.1:11434/api/pull',{'model':'qwen3:8b','stream':False},timeout=1800)
-    analysis_health = alive('http://127.0.0.1:8000/health')
-    if analysis_health and (
-        analysis_health.get('analysis_contract'), analysis_health.get('analysis_revision')
-    ) != ('2.1', '0276ea0'):
-        raise RuntimeError('An older ReadLoop analysis API is running. Close its server window and try again.')
-    if not analysis_health:
-        env=os.environ.copy()
-        env.update(READLOOP_OLLAMA_THINK='0',READLOOP_LLM_TIMEOUT_SECONDS='240',READLOOP_OLLAMA_ENDPOINT='http://127.0.0.1:11434/api/chat')
-        child=start([sys.executable,'-m','uvicorn','ai.api.app:app','--host','127.0.0.1','--port','8000','--workers','1','--no-access-log'],ROOT/'analysis-source/readloop-analysis_api','analysis-api',env)
-        wait_ready('http://127.0.0.1:8000/health',child)
+
+
+def check_analysis_server(health, options):
+    if not health or (health.get('analysis_contract'), health.get('analysis_revision')) != ('2.1', '0276ea0'):
+        raise RuntimeError('Incompatible analysis API. Close the existing analysis server and try again.')
+    if any(health.get(k) != options[k] for k in ('provider', 'model')):
+        raise RuntimeError('Analysis model mismatch. Close the existing analysis server and try again.')
+
+
+def ensure_analysis_server(options):
+    health_url = 'http://127.0.0.1:8000/health'
+    health = alive(health_url)
+    if health is None:
+        if options['provider'] == 'ollama':
+            ensure_ollama()
+        child = start([sys.executable, '-m', 'uvicorn', 'ai.api.app:app', '--host', '127.0.0.1',
+                       '--port', '8000', '--workers', '1', '--no-access-log'],
+                      ANALYSIS_ROOT, 'analysis-api', analysis_environment(options))
+        wait_ready(health_url, child)
+        health = alive(health_url)
+    check_analysis_server(health, options)
+    print('Analysis API ready:', options['provider'], options['model'], flush=True)
+
+
+def main():
+    load_environment()
+    analysis=analysis_settings()
+    expected=settings()
+    print('Recommendation settings:',json.dumps(expected),flush=True)
+    with single_instance(47471, 'ReadLoop worker'):
+        pass
+    (ROOT/'logs').mkdir(exist_ok=True)
+    os.environ.setdefault('HF_HOME',str(ROOT/'.model-cache/huggingface'))
+    os.environ.setdefault('HF_HUB_DISABLE_SYMLINKS_WARNING','1')
+    os.environ['PYTHONUTF8']='1'
+    print('Checking Supabase worker connection...',flush=True)
+    if os.getenv('READLOOP_WORKER_TOKEN'):
+        rpc('ping',{})
+    else:
+        rpc('readloop_search_catalog',{'p_query':'__startup_probe__'})
+    ensure_analysis_server(analysis)
     ready_file=ROOT/'logs/worker-status.json'
     run_id=uuid.uuid4().hex
     worker_log='worker-'+run_id[:12]

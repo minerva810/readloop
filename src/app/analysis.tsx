@@ -533,7 +533,7 @@ export default function AnalysisScreen() {
           <Text style={styles.note}>
             {demo
               ? '체험 모드에서는 실제 AI 대신 모의 분석 결과를 생성해요.'
-              : '분석 PC가 켜져 있어야 처리됩니다. 앱을 닫아도 접수된 요청은 유지돼요.'}
+              : '분석을 요청하면 독서 기록 7개의 본문 또는 문답, 별점, 기존 취향 요약을 OpenAI로 보내요. 기록에 개인정보를 적지 마세요. 분석 결과는 계정에 저장돼요.'}
           </Text>
           <Pressable
             accessibilityRole="button"

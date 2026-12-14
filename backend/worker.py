@@ -47,6 +47,10 @@ def analyze(request):
     except HTTPError as exc:
         messages={422:'분석 입력 규격을 확인해 주세요.',502:'모델 출력 검증에 실패했습니다. 설정을 확인한 뒤 다시 요청해 주세요.',503:'분석 모델이 꺼져 있거나 사용 중입니다.',504:'분석 시간이 초과되었습니다. 모델 설정을 확인해 주세요.'}
         specific={
+            'MODEL_AUTH':'분석 API 인증에 실패했어요. 서버의 API 키를 확인해 주세요.',
+            'MODEL_ACCESS':'분석 모델에 접근할 수 없어요. 모델 이름과 계정 권한을 확인해 주세요.',
+            'MODEL_LIMIT':'분석 API 요청 한도 또는 잔액을 확인한 뒤 다시 시도해 주세요.',
+            'MODEL_PROVIDER_ERROR':'분석 모델 서버가 요청을 처리하지 못했어요. 서버 설정을 확인해 주세요.',
             'MODEL_EVIDENCE_MISMATCH':'AI가 원문과 다른 근거 문장을 생성해 분석을 저장하지 못했습니다. 독후감은 보존되어 있어요. 다시 분석해 주세요.',
             'MODEL_OUTPUT_INCOMPLETE':'AI 응답이 끝나기 전에 출력 한도에 도달했습니다. 분석 서버의 처리 용량을 확인해 주세요.',
         }
@@ -57,7 +61,7 @@ def analyze(request):
             message=None
         raise ServiceError(message or messages.get(exc.code,'분석 서버 오류가 발생했습니다.')) from None
     except (URLError,TimeoutError):
-        raise ServiceError('분석 서버에 연결할 수 없습니다. Ollama와 분석 API를 실행해 주세요.') from None
+        raise ServiceError('분석 서버에 연결할 수 없습니다. ReadLoop 분석 서버를 확인해 주세요.') from None
     try:
         return validate_response(request,raw)
     except (ValueError,KeyError,TypeError):

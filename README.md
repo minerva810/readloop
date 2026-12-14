@@ -47,7 +47,9 @@ flowchart TD
     A -->|기록 저장 및 분석 요청| C[Edge Functions]
     C --> D[(PostgreSQL)]
     D -->|대기 중인 작업| E[Python 워커]
-    E -->|독후감 7편| F[FastAPI · Ollama · Qwen3]
+    E -->|독서 기록 7편| F[FastAPI 분석 서버]
+    F -->|임시 번호로 구분한 기록| H[OpenAI API · GPT-6 Luna]
+    H -->|개별 요약 및 종합 취향| F
     E -->|독서 취향| G[도서 추천 모듈]
     F -->|분석 결과| E
     G -->|추천 도서와 이유| E
@@ -58,7 +60,9 @@ flowchart TD
 
 실제 계정에서는 분석에 동의하고 새 기록 7개를 모은 뒤 분석을 요청합니다. Python 워커가 Supabase에서 작업을 가져와 처리하므로 휴대폰에서 직접 AI 모델을 실행할 필요가 없습니다. 워커가 꺼져 있으면 새 요청은 대기합니다.
 
-추천 모듈은 이미 읽은 책을 제외하고, 취향 정보와 도서 정보의 유사도를 비교해 후보를 고릅니다. OpenAI 옵션을 켜면 후보의 순서를 다시 정하고 추천 이유를 작성합니다. 기본 설정에서는 이 옵션을 꺼 두었습니다.
+독후감 분석은 기본적으로 OpenAI API를 사용합니다. 서버는 기록마다 임시 번호를 붙여 본문 또는 문답, 별점, 기존 취향 요약을 보냅니다. 응답을 검증한 뒤 원래 기록에 결과를 연결합니다. 실제 분석에는 API 사용료가 발생합니다.
+
+추천 모듈은 서버에서 이미 읽은 책을 제외하고, 취향 정보와 도서 정보의 유사도를 비교해 후보를 고릅니다. 추천 순위를 다시 정하고 추천 이유를 쓰는 OpenAI 기능은 별도로 켤 수 있습니다. 저장소의 예시 설정에서는 이 추천 옵션을 꺼 두었습니다.
 
 ## 사용 기술
 
@@ -66,7 +70,7 @@ flowchart TD
 | --- | --- |
 | 앱 | TypeScript, React Native, Expo SDK 58, Expo Router |
 | 인증 및 데이터베이스 | Supabase Auth, PostgreSQL, Edge Functions |
-| 독후감 분석 | Python, FastAPI, Ollama, Qwen3 8B |
+| 독후감 분석 | Python, FastAPI, OpenAI API (`gpt-6-luna`) |
 | 도서 추천 | Sentence Transformers, NumPy, pandas, OpenAI API 선택 사용 |
 
 ## 폴더 구성

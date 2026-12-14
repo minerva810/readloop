@@ -8,7 +8,7 @@ from urllib.error import URLError
 from fastapi import Depends, FastAPI, HTTPException
 
 from ai.analysis.core.analyzer import LLMAnalyzer
-from ai.analysis.clients.json_client import JSONClient
+from ai.analysis.clients.json_client import JSONClient, ModelHTTPError
 from ai.analysis.schemas.config import ExperimentConfig
 from ai.analysis.schemas.output_schema import NaturalLanguageProfile
 from ai.analysis.core.analyzer import WindowAnalyzer
@@ -40,7 +40,13 @@ class AnalysisService:
     def profile(self, request):
         worker = WindowAnalyzer(self.client, self.config.prompt_language, version=2,
                                 input_policy="review_rating", max_retries=self.config.max_retries)
-        result = worker.analyze(request.user_id, request.reviews, request.existing_profile)
+        # Only request-local IDs reach the external model. WindowAnalyzer validates
+        # the returned IDs and their order before we restore the real IDs below.
+        reviews = request.reviews
+        if self.config.llm.provider == "chat_completions":
+            reviews = [r.model_copy(update={"review_id": f"R{i}", "book_id": None})
+                       for i, r in enumerate(reviews, 1)]
+        result = worker.analyze(request.user_id, reviews, request.existing_profile)
         results = []
         for source, row in zip(request.reviews, result.review_analyses):
             results.append(AnalyzedReview(review_id=source.review_id, book_id=source.book_id,
@@ -74,6 +80,10 @@ def create_app(config=None, client_factory=JSONClient):
                                 headers={"Retry-After": "5"})
         try:
             yield AnalysisService(config, client_factory(config.llm))
+        except ModelHTTPError as exc:
+            code = {401: "MODEL_AUTH", 403: "MODEL_ACCESS", 404: "MODEL_ACCESS",
+                    429: "MODEL_LIMIT"}.get(exc.status, "MODEL_PROVIDER_ERROR")
+            raise HTTPException(502, detail={"code": code, "message": "Model request failed"}) from None
         except TimeoutError:
             raise HTTPException(504, detail={"code": "MODEL_TIMEOUT", "message": "Model request timed out"}) from None
         except URLError as exc:
@@ -93,7 +103,7 @@ def create_app(config=None, client_factory=JSONClient):
     @app.get("/health")
     def health():
         # Liveness only: no inference and no assertion of provider availability.
-        return {"status": "ok", "model": config.llm.model, "analysis_contract": "2.1", "analysis_revision": "0276ea0"}
+        return {"status": "ok", "provider": config.llm.provider, "model": config.llm.model, "analysis_contract": "2.1", "analysis_revision": "0276ea0"}
 
     @app.post("/v1/reviews/analyze", response_model=AnalyzeResponse)
     def analyze(request: AnalyzeRequest, worker: AnalysisService = Depends(service)):

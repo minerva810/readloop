@@ -21,6 +21,39 @@ def load_environment():
                     os.environ[key] = value.strip().strip('"').strip("'")
 
 
+ANALYSIS_ROOT = ROOT / "analysis-source" / "readloop-analysis_api"
+
+
+def analysis_settings():
+    # Relative paths are resolved from the analysis package for both Windows launchers.
+    import json
+    file = ANALYSIS_ROOT / os.environ.get("READLOOP_CONFIG", "ai/analysis/configs/openai.json")
+    try:
+        llm = json.loads(file.read_text(encoding="utf-8-sig"))["llm"]
+        provider, model = llm["provider"], llm["model"]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise RuntimeError("Check READLOOP_CONFIG in backend/.env.") from None
+    if provider == "chat_completions":
+        if (llm.get("endpoint") != "https://api.openai.com/v1/chat/completions"
+                or llm.get("endpoint_env") or llm.get("api_key_env") != "OPENAI_API_KEY"):
+            raise RuntimeError("Select the direct OpenAI configuration for analysis.")
+        if not os.getenv("OPENAI_API_KEY", "").strip():
+            raise RuntimeError("Set OPENAI_API_KEY in backend/.env for analysis.")
+    elif provider != "ollama":
+        raise RuntimeError("Unsupported analysis provider.")
+    return {"provider": provider, "model": model, "config": str(file.resolve())}
+
+
+def analysis_environment(options):
+    env = os.environ.copy()
+    env.update(READLOOP_CONFIG=options["config"], READLOOP_LLM_TIMEOUT_SECONDS="240")
+    if options["provider"] == "ollama":
+        env.update(READLOOP_OLLAMA_THINK="0", READLOOP_OLLAMA_ENDPOINT="http://127.0.0.1:11434/api/chat")
+    for name in ("SUPABASE_SERVER_KEY", "READLOOP_WORKER_TOKEN", "SUPABASE_PUBLISHABLE_KEY"):
+        env.pop(name, None)
+    return env
+
+
 def openai_enabled():
     value = os.getenv('READLOOP_USE_OPENAI', '0').strip().lower()
     if value not in ('0', '1', 'false', 'true', 'no', 'yes', 'off', 'on'):
